@@ -1,0 +1,4 @@
+@import url("@@/plugin-layout/styles/index.scss");
+
+/* 课程演示界面不使用平台的悬浮反馈工具，避免遮挡业务表格操作。 */
+.side-tool-menu { display: none !important; }
