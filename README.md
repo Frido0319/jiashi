@@ -1,23 +1,35 @@
 # 嘉食记 · 同济嘉定美食与多人选餐
 
-[![双系统验证](https://github.com/Frido0319/jiashi/actions/workflows/test.yml/badge.svg)](https://github.com/Frido0319/jiashi/actions/workflows/test.yml)
+[![Windows 与 Ubuntu 体验版测试](https://github.com/Frido0319/jiashi/actions/workflows/test.yml/badge.svg)](https://github.com/Frido0319/jiashi/actions/workflows/test.yml)
 
-从嘉定校区附近的餐厅中选出 2 至 8 家，用房间码邀请同伴。大家分别滑动卡片表达意愿，提交自己的预算。房主在全员提交后公布结果。系统保留结算时的价格快照，也会解释超预算、被排除和需要重新协商的候选。
+**从同济大学嘉定校区附近的餐厅里，选一家大家都愿意去、预算也合适的店。** 房主选出 2 至 8 家候选店，同伴通过房间码加入。每个人独立投票，系统根据意愿和预算解释匹配结果。
 
-|版本|运行条件|用途|
+[快速启动](#快速启动) · [双人选餐](#双人选餐) · [数据库设计](#数据库设计) · [正式平台接入](platform/README.md) · [Git 版本管理](#git-版本管理)
+
+## 选择运行方式
+
+| | 本地体验版 | KES Plus 课程正式版 |
 |---|---|---|
-|本地体验版|Node.js 24，Windows 或 Ubuntu|同一套 Vue 业务组件、SQL 和初始数据。使用内嵌 PostgreSQL（PGlite）、本地身份切换和原生分类选择器|
-|课程正式版|KingbaseES V9、KES Plus、对应授权与项目模板|平台登录、应用权限、自定义 REST 接口、k-picker。详见[正式版说明](platform/README.md)|
+| 适用场景 | Windows 或 Ubuntu 上快速体验、开发和测试 | 课程演示、平台授权与数据库验收 |
+| 数据库 | PGlite，内嵌 PostgreSQL | KingbaseES V9 |
+| 身份与分类选择 | 浏览器切换演示身份，原生选择器 | KES Plus 登录与角色授权，k-picker |
+| 本机入口 | [体验版首页](http://127.0.0.1:7826/) | [正式版找店](http://127.0.0.1:7827/jiashi/explore) |
+| 准备工作 | 安装 Node.js 24 | 自备兼容平台、授权和应用模板，按[接入说明](platform/README.md)配置 |
 
-## 从零启动体验版
+两个版本共用 Vue 业务组件、核心 SQL 和初始数据。GitHub Actions 在 Windows 和 Ubuntu 验证体验版。正式版另需平台服务、角色映射和应用配置，未在 Windows 上完成整套平台验收。
 
-先安装 [Node.js 24](https://nodejs.org/)，下载并解压仓库，或使用 Git 克隆。第一次启动需要联网下载 npm 依赖。不要直接双击 index.html。
+## 快速启动
 
-**Windows** 在解压目录双击 `start.cmd`。也可在 PowerShell 进入项目目录后执行 `.\start.cmd`。
+安装 [Node.js 24](https://nodejs.org/)，首次安装依赖需要联网。以下两种方式任选一种。
 
-**Ubuntu** 在项目目录执行 `bash start.sh`。
+**只想试用**　[下载 main 分支 ZIP](https://github.com/Frido0319/jiashi/archive/refs/heads/main.zip)，完整解压后进入含有 `package.json` 的文件夹。
 
-两个系统也可以直接在终端运行以下命令。Windows 若限制 PowerShell 脚本，用 npm.cmd 替代 npm。
+| 系统 | 启动方式 |
+|---|---|
+| Windows | 双击 `start.cmd`，或在 PowerShell 执行 `.\start.cmd` |
+| Ubuntu | 打开终端，执行 `bash start.sh` |
+
+**准备参与开发**　安装 [Git](https://git-scm.com/downloads)，打开终端执行以下命令。ZIP 解压目录不带 Git 历史。
 
 ```sh
 git clone https://github.com/Frido0319/jiashi.git
@@ -26,27 +38,111 @@ npm ci
 npm start
 ```
 
-终端出现网址后打开 [本机嘉食记](http://127.0.0.1:7826/)。保持终端开启，Ctrl+C 停止。已安装依赖时可直接执行 npm start。端口冲突时，在 PowerShell 先执行 `$env:PORT="7828"`，在 Ubuntu 执行 `PORT=7828 npm start`。
+终端出现网址后打开 **http://127.0.0.1:7826/**。保持终端开启，按 Ctrl+C 停止。依赖没有变化时，下次在项目目录运行 `npm start` 即可。体验版允许自由切换管理员，仅供本机使用。
 
-## 体验与验证
+## 双人选餐
 
-1. 首页可查店名或菜名，例如“赣味辣子鸡”。初始库有 215 家候选店、573 条菜名、73 个分类。部分门店只有搜索推荐，价格未核实则为空。数据来自 2026 年 12 月的课程调研，不代表实时营业状态或销量。
-2. 打开两个独立浏览器窗口，分别选小张、小郭。从一个窗口选两家店并建房，另一个输入房间码加入。房主开始后分别投票，再公布结果。两个窗口需连接同一个本机服务。
-3. 在足迹页记一笔消费并提交短评。切换管理员后审核，通过后查看公开评分。回到学生身份查看个人食报。初始库没有虚构的消费和选餐历史。
-4. 数据保存在项目内的 `.data/`。停服后备份并移走整个目录，下次启动会恢复初始数据。不要让多个服务同时打开同一数据目录。体验版可自由选择管理员，只限本机试用，不要对外开放。
-5. 页面在无图片时显示文字。原调研截图缺少公开传播授权，未包含在仓库中。拥有内部图片资料的使用者可将匹配 media.json 的原始编号 PNG 放入 `private-media/` 后重启。该清单依赖原页面截图的裁切位置。自己的菜品照片可直接在管理页上传。
+1. 打开普通窗口和无痕窗口，访问同一个本机地址。分别选「小张」和「小郭」。
+2. 小张在「找店」加入至少两家餐厅，前往「一起吃」创建房间。小郭输入房间码加入。
+3. 房主开始投票。两人分别滑动卡片或用按钮选择意愿，填写预算并提交。公布前可以更新自己的投票。
+4. 两人都提交后，由房主结束并公布。对照两个窗口的结果，再刷新检查结果是否保留。
+
+**可以试试**　两人对第一家都选「想吃」，预算均高于该店参考人均。第二家由一人选「排除」。公布后比较两家的结果。若门店缺少参考人均，系统在有预算限制时会标记价格未知。
+
+| 页面 | 可体验的操作 |
+|---|---|
+| 找店 | 搜索「赣味辣子鸡」，再试分类、人均范围和近七天未吃筛选 |
+| 一起吃 | 建房、加入、滑动投票、改票、公布结果 |
+| 收藏 | 收藏门店，再到收藏页确认或移除 |
+| 足迹 | 记录实付、评分和私人备注，另写公开短评 |
+| 食报 | 按消费日期查询个人支出和分类趋势 |
+| 管理 | 维护门店及推荐菜，审核短评，查看选餐成功率 |
+
+初始库没有预填消费和投票历史。想看公开评分变化，可先用学生身份提交短评，再切换管理员审核，最后回到学生身份撤回短评。
+
+## 数据库设计
+
+业务模式 `jiashi` 包含 12 张表。完整建表语句和升级脚本见 [sql](sql/)。
+
+| 业务 | 表 | 关键关系 |
+|---|---|---|
+| 用户与餐厅 | `person`、`category`、`shop`、`dish` | 门店关联分类，每店最多三个推荐菜位 |
+| 收藏和评价 | `star`、`meal`、`review` | 每条用餐记录最多关联一条当前短评，审核通过后计入公开评分 |
+| 多人选餐 | `room`、`member`、`candidate`、`vote` | 两条复合外键确保投票者和候选门店属于同一房间 |
+| 价格历史 | `price_log` | 触发器记录门店参考人均的变化，菜品单价和个人实付单独存储 |
+
+一次结算从 [RoomDeck.vue](src/components/RoomDeck.vue) 发起。数据库 [act](sql/08.sql) 锁定房间并检查身份，[finish 和 ranking](sql/05.sql) 检查投票完成情况、计算匹配结果并保存快照。后续修改门店人均不会改写已公布的结果。
+
+体验版首次启动由 [database.mjs](database.mjs) 在事务内执行 `01 → 02 → 03 → 05 → 06 → 08 → 10_dp`。**不要把所有 SQL 按文件名顺序执行。** `04` 依赖特定平台元数据，`07` 和 `09` 是回滚测试。已有数据库不会因拉取代码自动重建。
+
+### 数据与图片
+
+- 初始快照包含 **215 家候选店、573 条菜名、73 个分类**。数据来自 2026 年 12 月的课程调研。推荐顺序不代表销量，营业提示可能只包含开门或打烊时间。未核实的菜品单价留空。
+- 原始调研截图未取得公开传播授权，公开仓库默认显示文字。若已有配套内部资源，将编号 PNG 放在仓库根目录的 `private-media/` 下，例如 `private-media/001.png`，重启服务。裁切位置由 [media.json](media.json) 指定。自有菜品照片可从管理页上传。
+- 体验版数据默认保存在 `.data/`。需要重新体验初始数据时，先停服并备份，将该目录移出仓库，再启动。不要让多个服务同时打开同一个数据目录。
+
+## Git 版本管理
+
+建议两人共用一个稳定的 `main` 分支，每项改动单独开分支。下面以改进门店筛选为例。开始前先检查工作区，已有未提交改动时先保存。
+
+### 1. 同步主分支并新建分支
 
 ```sh
+git status
+git switch main
+git pull --ff-only origin main
+git switch -c feat/shop-filter
+```
+
+### 2. 修改后检查、测试并提交
+
+```sh
+git diff
 npm run build
 npm test
 node smoke.mjs
+git add src/components/Food.vue
+git diff --cached
+git commit -m "改进门店筛选条件的重置逻辑"
+git push -u origin feat/shop-filter
 ```
 
-测试会使用独立的内存库和临时目录。覆盖建库、权限、投票、价格快照、审核、统计、补采数据、HTTP 双人选餐和重启持久化。测试期间请空出 17826 端口。仓库 Actions 验证体验版，未安装商业平台。
+按实际修改替换文件名和提交说明。后续在同一分支继续提交时，直接 `git push`。在 GitHub 上[创建 Pull Request](https://github.com/Frido0319/jiashi/compare)，目标选 `main`，请组员检查，并确认两项系统测试通过后再合并。没有写权限的贡献者可以从自己的 Fork 发起请求。
 
-## 项目结构
+### 3. 给稳定版本打标签
 
-- src/components 下为找店、管理、多人选餐的 Vue 实现。src/views/jiashi 下为正式版六个路由。
-- sql 下为数据库对象、候选数据、平台适配与回归脚本。不能按文件名依次全执行。
-- database.mjs 和 server.mjs 实现本机体验。platform 下为正式版接入工具。
-- 使用独立浏览器登录和正式授权时，按[平台接入说明](platform/README.md)操作。请勿上传数据库目录、授权文件、登录状态或应用配置。
+示例假设下一版已完成、合并、测试通过，且版本号已与 `package.json` 一致。发布时用实际版本号替换示例中的 `v1.8.0`。标签标记一个确定的提交，方便答辩时找回同一份源码。
+
+```sh
+git switch main
+git pull --ff-only origin main
+git log -1 --oneline
+git tag -a v1.8.0 -m "数据库完整性改进"
+git push origin v1.8.0
+```
+
+### 4. 查历史、查看旧版或撤销提交
+
+```sh
+git log --oneline --graph --decorate -12
+git tag --list
+git show --stat HEAD
+```
+
+- **单独查看旧版**　已存在上述标签时，执行 `git worktree add --detach ../jiashi-v1.8.0 v1.8.0`。在新目录运行 `npm ci` 和 `npm start`。先停止旧服务或另选端口。
+- **取消暂存，保留文件修改**　执行 `git restore --staged README.md`。
+- **撤销已共享的普通提交**　从更新后的 main 新建修复分支，执行 `git revert 提交哈希`，将“提交哈希”换成实际值。测试后按上面的流程提交合并请求。不要强推覆盖组员历史。
+
+**Git 恢复的是源码。** 数据库记录、授权和私有图片需要独立备份。涉及 SQL 的版本应同时记录升级与回滚办法。公开提交前查看 `git diff --cached`，不要加入密码、登录状态、应用配置或调研截图。
+
+## 测试与常见问题
+
+[双系统测试](.github/workflows/test.yml) 在每次推送后执行依赖安装、构建、数据库回归和 HTTP 流程测试。可在 [Actions](https://github.com/Frido0319/jiashi/actions) 查看各步骤日志。
+
+| 情况 | 处理方式 |
+|---|---|
+| PowerShell 禁止执行 npm.ps1 | 使用 `npm.cmd ci` 和 `npm.cmd start`，或双击启动脚本 |
+| 7826 已被占用 | PowerShell 先执行 `$env:PORT="7828"` 再运行 `npm.cmd start`。Ubuntu 执行 `PORT=7828 npm start` |
+| 测试连接失败 | 先构建前端，确保测试端口 17826 空闲。[smoke.mjs](smoke.mjs) 使用临时目录验证双人投票与重启后的收藏和结果 |
+| 切换版本后依赖不匹配 | 停服后在目标目录执行 `npm ci`，再检查该版本数据库迁移说明 |
+| 需要平台账号、正式权限或 k-picker | 使用[正式平台接入说明](platform/README.md)，体验版无需平台账号 |
