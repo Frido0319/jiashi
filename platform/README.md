@@ -7,10 +7,12 @@
 先建好 KES Plus 应用并确认其业务库。用有权限的账号连接该库，在空的 jiashi 模式环境下按下列顺序用 ksql 的 -f 选项执行 UTF-8 文件。每次启用 -v ON_ERROR_STOP=1。不要在现有业务库重复建表。
 
 ```text
-01.sql → 02_ten.sql → 03.sql → 05.sql → 06.sql → 08.sql → 11_merchant.sql → 14_admission.sql → 16_room_budget.sql
+01.sql → 02_ten.sql → 03.sql → 05.sql → 06.sql → 08.sql → 11_merchant.sql → 14_admission.sql → 16_room_budget.sql → 18_menu.sql
 ```
 
 旧版 215 店库先停写，使用 sys_dump 备份 jiashi 模式并确认可恢复。已更新至 V1.7.1 的库依次执行 11_merchant.sql、14_admission.sql 和 16_room_budget.sql。v1.8 从 14 开始，v2.0 RC1 和 RC2 仅执行一次 16_room_budget.sql，详见[迁移与验收](ADMISSION.md)。已有历史门店仍在库内，原始 11–215 号点评店默认隐藏。旧库升级前请先结束已有选餐房间。新库不要导入旧版 02.sql 或 10_dp.sql。业务表检查应有 10 家可见、30 个推荐菜位、9 个可见分类。
+
+已有 16 号脚本的正式库只需停写、备份并执行 [18_menu.sql](../sql/18_menu.sql)。脚本按原门店链接和旧值补充营业时间，仅给初始版本且无价格和单位的推荐菜填价。可重复运行。先在事务中用 ROLLBACK 替换末尾 COMMIT 演练，原始十店库应更新 9 道菜和 8 家店。已维护过的数据可能命中更少。提交后需回退时，在恢复库核对备份，只还原此次修改且此后未再编辑的记录。
 
 16_room_budget.sql 复用 member.budget，在建房事务内保存房主预算。迁移前停止写入，检查 room_budget(text) 不存在并试恢复备份。单独回退此迁移时可在事务中恢复 14_admission.sql 的 act 函数定义（用 CREATE OR REPLACE），再删除 room_budget(text)，保留已保存的预算。17_room_test.sql 在带初始十店数据的隔离库验证预算、结算和解绑重申，最后回滚。
 
