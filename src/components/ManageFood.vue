@@ -1,6 +1,15 @@
 <script setup>
+import { compress } from "./compress";
+import StorePortal from "./StorePortal.vue";
 import { ref, computed, watch, onMounted } from "vue";
-const props = defineProps(["shops", "send", "media", "frame", "refresh"]);
+const props = defineProps([
+  "owner",
+  "shops",
+  "send",
+  "media",
+  "frame",
+  "refresh",
+]);
 const emit = defineEmits(["edit", "remove", "tell", "detail"]);
 const tab = ref("门店与菜品"),
   busy = ref(false),
@@ -42,6 +51,7 @@ watch(term, () => (page.value = 1));
 watch(pages, (v) => (page.value = Math.min(page.value, v)));
 let rev = 0;
 async function load() {
+  if (props.owner) return;
   const n = ++rev;
   try {
     const [v, q] = await Promise.all([
@@ -97,28 +107,7 @@ async function upload(e) {
   loading.value = true;
   const cur = form.value;
   try {
-    if (
-      !["image/jpeg", "image/png", "image/webp"].includes(f.type) ||
-      f.size > 8 * 1024 * 1024
-    )
-      throw Error("请选择 8 MB 以内的 JPG、PNG 或 WebP 图片");
-    const img = await createImageBitmap(f),
-      cv = document.createElement("canvas"),
-      scale = Math.min(1, 640 / Math.max(img.width, img.height));
-    cv.width = Math.max(1, Math.round(img.width * scale));
-    cv.height = Math.max(1, Math.round(img.height * scale));
-    const c = cv.getContext("2d");
-    c.fillStyle = "white";
-    c.fillRect(0, 0, cv.width, cv.height);
-    c.drawImage(img, 0, 0, cv.width, cv.height);
-    img.close();
-    let data;
-    for (const q of [0.84, 0.7, 0.55, 0.4, 0.26]) {
-      data = cv.toDataURL("image/jpeg", q);
-      if (data.length <= 84000) break;
-    }
-    if (data.length > 84000) throw Error("图片压缩后仍太大，请换一张较小的图");
-    cur.photo = data;
+    cur.photo = await compress(f);
   } catch (e) {
     error.value = e.message;
     e.target.value = "";
@@ -188,182 +177,196 @@ async function moderate(x, state) {
 </script>
 <template>
   <section class="ji-admin">
-    <div class="row">
-      <h1>管理中心</h1>
-      <button @click="refresh()">刷新数据</button>
-    </div>
-    <div class="ja-numbers">
-      <div
-        v-for="(x, n) in {
-          收录门店: stats.stores,
-          菜品总数: stats.dishes,
-          已录单价: stats.priced,
-          待审短评: stats.pending,
-        }"
-        :key="n"
-      >
-        <small>{{ n }}</small
-        ><strong>{{ x ?? "—" }}</strong>
+    <StorePortal
+      v-if="owner"
+      :shop="shops.find((s) => s.id === owner)"
+      :send="send"
+      :refresh="refresh"
+      @menu="openMenu"
+      @detail="emit('detail', owner)"
+      @tell="emit('tell', $event)"
+    />
+    <template v-else>
+      <div class="row">
+        <h1>管理中心</h1>
+        <button @click="refresh()">刷新数据</button>
       </div>
-    </div>
-    <div class="ja-tabs">
-      <button
-        v-for="n in ['门店与菜品', '评价审核', '统计分析']"
-        :class="{ dark: tab === n }"
-        @click="switchTo(n)"
-        :key="n"
-      >
-        {{ n }}
-      </button>
-    </div>
-    <article v-if="tab === '门店与菜品'">
-      <div class="row ja-find">
-        <input
-          type="search"
-          placeholder="搜索门店、菜品或商圈"
-          v-model="term"
-        /><small>共 {{ filtered.length }} 家</small
-        ><button class="primary" @click="emit('edit', {})">新增门店</button>
-      </div>
-      <div
-        v-for="s in filtered.slice(10 * (page - 1), 10 * page)"
-        :key="s.id"
-        class="ja-store"
-      >
-        <div>
-          <strong>{{ s.name }}</strong
-          ><small
-            >{{ s.area }} · {{ s.kind }} ·
-            {{ s.price ? "人均 ¥" + s.price : "人均待核" }}</small
-          >
-        </div>
-        <div class="ja-ops">
-          <button @click="openMenu(s)">
-            菜品管理 <small>{{ s.dishes.length }}/3</small></button
-          ><button @click="emit('edit', { ...s })">编辑</button
-          ><button v-if="!s.src" @click="emit('remove', s.id)">删除</button>
-        </div>
-      </div>
-      <p v-if="!filtered.length">没有匹配门店，请调整搜索词。</p>
-      <div class="row ja-pages">
-        <button :disabled="page <= 1" @click="page--">上一页</button
-        ><small>第 {{ page }} / {{ pages }} 页</small
-        ><button :disabled="page >= pages" @click="page++">下一页</button>
-      </div>
-    </article>
-    <div v-else-if="tab === '评价审核'">
-      <div class="ja-tabs">
-        <button
-          v-for="(text, k) in labels"
-          :key="k"
-          :class="{ selected: status === k }"
-          @click="status = k"
-        >
-          {{ text }} · {{ queue.filter((x) => x.state === k).length }}
-        </button>
-      </div>
-      <p>
-        仅显示用户主动提交的短评和评分。通过后才会出现在门店详情和公开统计中。
-      </p>
-      <article v-if="!items.length">
-        当前没有{{ labels[status] }}的短评。
-      </article>
-      <article v-for="x in items" :key="x.version" class="ja-review">
-        <div class="row">
-          <strong>{{ x.shop }}</strong
-          ><b>{{ x.score }} / 5</b>
-        </div>
-        <small>提交于 {{ x.posted.slice(0, 16).replace("T", " ") }}</small>
-        <p>{{ x.body }}</p>
-        <div v-if="status === 'pending'" class="ja-ops">
-          <input
-            v-model="reason[x.id]"
-            maxlength="160"
-            placeholder="退回时填写原因"
-          /><button :disabled="busy" @click="moderate(x, 'rejected')">
-            退回</button
-          ><button
-            class="primary"
-            :disabled="busy"
-            @click="moderate(x, 'approved')"
-          >
-            通过审核
-          </button>
-        </div>
-        <p v-if="x.reason">退回原因 · {{ x.reason }}</p>
-      </article>
-    </div>
-    <div v-else class="ja-report">
-      <form class="ja-ops" @submit.prevent="load">
-        <input aria-label="统计开始日期" type="date" v-model="from" />至<input
-          aria-label="统计结束日期"
-          type="date"
-          v-model="to"
-        /><button class="dark">查询统计</button
-        ><button
-          type="button"
-          @click="
-            from = '';
-            to = '';
-            load();
-          "
-        >
-          全部时间
-        </button>
-      </form>
-      <p>
-        按房间创建日和短评提交日筛选，含首尾两天。顶部库存和分类分布始终为当前全量。
-      </p>
       <div class="ja-numbers">
         <div
-          v-for="(v, k) in {
-            选餐成功率: ratio,
-            成功房间: stats.won,
-            已结算: stats.closed,
-            公开短评: stats.reviews,
+          v-for="(x, n) in {
+            收录门店: stats.stores,
+            菜品总数: stats.dishes,
+            已录单价: stats.priced,
+            待审短评: stats.pending,
           }"
-          :key="k"
+          :key="n"
         >
-          <small>{{ k }}</small
-          ><strong>{{ v ?? "—" }}</strong>
+          <small>{{ n }}</small
+          ><strong>{{ x ?? "—" }}</strong>
         </div>
       </div>
-      <article>
-        <h3>多人选餐 · 月度趋势</h3>
-        <p>
-          有全员接受餐厅的房间数 ÷
-          已结算房间数。排除投票中及已取消房间，所选时段已取消
-          {{ stats.cancelled }} 间。
-        </p>
-        <p v-if="!stats.closed">暂无已结算房间，无法计算成功率。</p>
-        <div v-for="v in stats.trend" class="ja-bar" :key="v[0]">
-          <span>{{ v[0] }}</span>
-          <div><i :style="{ width: (100 * v[2]) / v[1] + '%' }"></i></div>
-          <b
-            >{{ v[2] }} / {{ v[1] }} · {{ Math.round((100 * v[2]) / v[1]) }}%</b
-          >
+      <div class="ja-tabs">
+        <button
+          v-for="n in ['门店与菜品', '评价审核', '统计分析']"
+          :class="{ dark: tab === n }"
+          @click="switchTo(n)"
+          :key="n"
+        >
+          {{ n }}
+        </button>
+      </div>
+      <article v-if="tab === '门店与菜品'">
+        <div class="row ja-find">
+          <input
+            type="search"
+            placeholder="搜索门店、菜品或商圈"
+            v-model="term"
+          /><small>共 {{ filtered.length }} 家</small
+          ><button class="primary" @click="emit('edit', {})">新增门店</button>
+        </div>
+        <div
+          v-for="s in filtered.slice(10 * (page - 1), 10 * page)"
+          :key="s.id"
+          class="ja-store"
+        >
+          <div>
+            <strong>{{ s.name }}</strong
+            ><small
+              >{{ s.area }} · {{ s.kind }} ·
+              {{ s.price ? "人均 ¥" + s.price : "人均待核" }}</small
+            >
+          </div>
+          <div class="ja-ops">
+            <button @click="openMenu(s)">
+              菜品管理 <small>{{ s.dishes.length }}/3</small></button
+            ><button @click="emit('edit', { ...s })">编辑</button
+            ><button v-if="!s.src" @click="emit('remove', s.id)">删除</button>
+          </div>
+        </div>
+        <p v-if="!filtered.length">没有匹配门店，请调整搜索词。</p>
+        <div class="row ja-pages">
+          <button :disabled="page <= 1" @click="page--">上一页</button
+          ><small>第 {{ page }} / {{ pages }} 页</small
+          ><button :disabled="page >= pages" @click="page++">下一页</button>
         </div>
       </article>
-      <div class="split">
-        <article
-          v-for="(title, key) in {
-            hot: '热门餐厅 · 公开短评数前五',
-            kinds: '门店分布 · 数量前六的分类',
-          }"
-          :key="key"
-        >
-          <h3>{{ title }}</h3>
-          <p v-if="!stats[key]?.length">暂无数据</p>
-          <div class="ja-bar" v-for="v in stats[key]" :key="v[0]">
-            <span>{{ v[0] }}</span>
-            <div>
-              <i :style="{ width: (100 * v[1]) / stats[key][0][1] + '%' }"></i>
-            </div>
-            <b>{{ v[1] }}</b>
+      <div v-else-if="tab === '评价审核'">
+        <div class="ja-tabs">
+          <button
+            v-for="(text, k) in labels"
+            :key="k"
+            :class="{ selected: status === k }"
+            @click="status = k"
+          >
+            {{ text }} · {{ queue.filter((x) => x.state === k).length }}
+          </button>
+        </div>
+        <p>
+          仅显示用户主动提交的短评和评分。通过后才会出现在门店详情和公开统计中。
+        </p>
+        <article v-if="!items.length">
+          当前没有{{ labels[status] }}的短评。
+        </article>
+        <article v-for="x in items" :key="x.version" class="ja-review">
+          <div class="row">
+            <strong>{{ x.shop }}</strong
+            ><b>{{ x.score }} / 5</b>
           </div>
+          <small>提交于 {{ x.posted.slice(0, 16).replace("T", " ") }}</small>
+          <p>{{ x.body }}</p>
+          <div v-if="status === 'pending'" class="ja-ops">
+            <input
+              v-model="reason[x.id]"
+              maxlength="160"
+              placeholder="退回时填写原因"
+            /><button :disabled="busy" @click="moderate(x, 'rejected')">
+              退回</button
+            ><button
+              class="primary"
+              :disabled="busy"
+              @click="moderate(x, 'approved')"
+            >
+              通过审核
+            </button>
+          </div>
+          <p v-if="x.reason">退回原因 · {{ x.reason }}</p>
         </article>
       </div>
-    </div>
+      <div v-else class="ja-report">
+        <form class="ja-ops" @submit.prevent="load">
+          <input aria-label="统计开始日期" type="date" v-model="from" />至<input
+            aria-label="统计结束日期"
+            type="date"
+            v-model="to"
+          /><button class="dark">查询统计</button
+          ><button
+            type="button"
+            @click="
+              from = '';
+              to = '';
+              load();
+            "
+          >
+            全部时间
+          </button>
+        </form>
+        <p>
+          按房间创建日和短评提交日筛选，含首尾两天。顶部库存和分类分布始终为当前全量。
+        </p>
+        <div class="ja-numbers">
+          <div
+            v-for="(v, k) in {
+              选餐成功率: ratio,
+              成功房间: stats.won,
+              已结算: stats.closed,
+              公开短评: stats.reviews,
+            }"
+            :key="k"
+          >
+            <small>{{ k }}</small
+            ><strong>{{ v ?? "—" }}</strong>
+          </div>
+        </div>
+        <article>
+          <h3>多人选餐 · 月度趋势</h3>
+          <p>
+            有全员接受餐厅的房间数 ÷
+            已结算房间数。排除投票中及已取消房间，所选时段已取消
+            {{ stats.cancelled }} 间。
+          </p>
+          <p v-if="!stats.closed">暂无已结算房间，无法计算成功率。</p>
+          <div v-for="v in stats.trend" class="ja-bar" :key="v[0]">
+            <span>{{ v[0] }}</span>
+            <div><i :style="{ width: (100 * v[2]) / v[1] + '%' }"></i></div>
+            <b
+              >{{ v[2] }} / {{ v[1] }} ·
+              {{ Math.round((100 * v[2]) / v[1]) }}%</b
+            >
+          </div>
+        </article>
+        <div class="split">
+          <article
+            v-for="(title, key) in {
+              hot: '热门餐厅 · 公开短评数前五',
+              kinds: '门店分布 · 数量前六的分类',
+            }"
+            :key="key"
+          >
+            <h3>{{ title }}</h3>
+            <p v-if="!stats[key]?.length">暂无数据</p>
+            <div class="ja-bar" v-for="v in stats[key]" :key="v[0]">
+              <span>{{ v[0] }}</span>
+              <div>
+                <i
+                  :style="{ width: (100 * v[1]) / stats[key][0][1] + '%' }"
+                ></i>
+              </div>
+              <b>{{ v[1] }}</b>
+            </div>
+          </article>
+        </div>
+      </div>
+    </template>
     <div class="shade" v-if="selected" @click.self="!busy && (target = null)">
       <article class="modal" role="dialog" aria-label="菜品管理">
         <button class="exit" :disabled="busy" @click="target = null">

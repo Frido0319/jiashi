@@ -21,6 +21,7 @@
         >
           <option value="demo_zhang">演示 · 小张</option>
           <option value="demo_li">演示 · 小郭</option>
+          <option value="demo_owner">演示 · 商家</option>
           <option value="admin">演示 · 管理员</option></select
         ><b v-else>{{ me.label }}</b>
       </div>
@@ -29,7 +30,7 @@
       <div v-if="msg" role="status" class="toast" @click="msg = ''">
         {{ msg }}
       </div>
-      <section v-if="page === 'explore' || page === 'stars'">
+      <section v-if="!me.store && (page === 'explore' || page === 'stars')">
         <div class="hero" v-if="page === 'explore'">
           <div>
             <small>同济大学　 /　 嘉定校区</small>
@@ -132,7 +133,14 @@
         </div>
         <div class="grid">
           <article v-for="s in visible.slice(0, limit)" :key="s.id">
-            <div v-if="media(s)" class="foodpic" :class="{ solo: !photos(s) }">
+            <button v-if="s.cover" class="store-cover" @click="showDish(s, 0)">
+              <img :src="s.cover" :alt="s.name" />
+            </button>
+            <div
+              v-else-if="media(s)"
+              class="foodpic"
+              :class="{ solo: !photos(s) }"
+            >
               <button
                 v-for="j in photos(s) ? 3 : 1"
                 :key="j"
@@ -394,7 +402,9 @@
         </article>
       </section>
       <ManageFood
-        v-if="page === 'manage' && me.manager"
+        v-if="me.store || (page === 'manage' && me.manager)"
+        :owner="me.store"
+        @detail="detail = $event"
         :shops="shops"
         :send="requestFood"
         :refresh="refresh"
@@ -416,6 +426,12 @@
           <div class="dishhead">
             <small>{{ cur.kind }}　/　{{ cur.area }}</small>
             <h2>{{ cur.name }}</h2>
+            <img
+              v-if="cur.cover"
+              :src="cur.cover"
+              class="store-photo"
+              alt="门店照片"
+            />
           </div>
           <div v-if="photos(cur)" class="tasting">
             <div class="feature">
@@ -486,10 +502,10 @@
               >
             </div>
             <p>{{ cur.addr || "详细地址待核实" }}</p>
-            <p>采集时段提示　{{ cur.hours || "待核实" }}</p>
+            <p>营业时间　{{ cur.hours || "待核实" }}</p>
             <small>参考人均与菜品单价分开记录，实际售价以门店为准。</small>
           </div>
-          <div class="actions">
+          <div class="actions" v-if="!me.store">
             <button class="primary" @click="record(detail)">
               吃过了 · 记一餐</button
             ><button @click="toggle(detail)">
@@ -621,6 +637,7 @@ export default {
   data() {
     return {
       covers: {},
+      history: {},
       chosen: 0,
       pickerOptions: {
         url: "categories",
@@ -685,6 +702,7 @@ export default {
       return new Date().toLocaleDateString("sv-SE");
     },
     tabs() {
+      if (this.me.store) return { manage: "我的门店" };
       return {
         explore: "找店",
         room: "一起吃",
@@ -816,6 +834,7 @@ export default {
         const r = await send({ op: "read" });
         if (v === this.rev) {
           Object.assign(this, r);
+          if (r.me.store) this.page = "manage";
           if (this.page === "stats") await this.report();
           this.picks = this.picks.filter((i) =>
             this.shops.some((s) => s.id === i),
@@ -855,7 +874,7 @@ export default {
       this.edit = this.form = this.detail = null;
     },
     shop(i) {
-      return this.shops.find((x) => x.id === i) || {};
+      return this.shops.find((x) => x.id === i) || { name: this.history?.[i] };
     },
     price(s) {
       return s.price ? "人均 ¥" + s.price : "价格待核实";
@@ -1588,5 +1607,23 @@ export default {
   background: #faf2de;
   padding: 12px;
   border-radius: 10px;
+}
+</style>
+
+<style>
+.eat button.store-cover {
+  padding: 0;
+  width: 100%;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.eat .store-cover img,
+.eat .store-photo {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  aspect-ratio: 2.6;
+  object-fit: cover;
+  border-radius: 12px;
 }
 </style>

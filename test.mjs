@@ -2,16 +2,19 @@ import { connect, sql, action } from './database.mjs'
 import assert from 'node:assert/strict'
 try {
   const db=await connect()
-  for (const file of ['07_regression','09_access']) {
+  for (const file of ['07_regression','09_access','13_store_test']) {
     await db.exec(sql(file))
     console.log(file, 'PASS')
   }
   const read=await action(db,'demo_zhang',{op:'read'})
-  assert.equal(read.shops.length,215)
-  assert.equal(read.shops.flatMap(s=>s.dishes).length,573)
-  assert.equal((await action(db,'admin',{op:'categories'})).length,73)
-  assert.equal((await action(db,'admin',{op:'overview'})).dishes,573)
-  assert.ok((await action(db,'demo_li',{op:'search',q:'赣味辣子鸡'})).ids.includes(62))
+  assert.equal(read.shops.length,10)
+  assert.equal(read.shops.flatMap(s=>s.dishes).length,30)
+  assert.equal((await action(db,'admin',{op:'categories'})).length,9)
+  assert.equal((await action(db,'admin',{op:'overview'})).dishes,30)
+  assert.ok((await action(db,'demo_li',{op:'search',q:'一篮呼伦贝尔羊肉'})).ids.includes(2))
+  for(const [user,op,id] of [["demo_owner","storeSave",1],["demo_li","storeRead",2],["demo_owner","dishDelete",1],["demo_owner","moderate",2],["demo_owner","meal",2],["demo_owner","overview",2]]){
+    await assert.rejects(action(db,user,{op,id,pos:1,revision:1}),/只允许|商家只能/)
+  }
   await db.close()
-  console.log('215 shops / 573 dishes / 73 categories PASS')
+  console.log('10 shops / 30 dishes / 9 categories PASS')
 } catch(e) {console.error(e.message,e.detail,e.where,e.position,e.query?.slice(+e.position-90,+e.position+80));process.exitCode=1}

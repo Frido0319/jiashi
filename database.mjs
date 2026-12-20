@@ -7,15 +7,19 @@ export async function connect(directory) {
   await db.exec("SET TIME ZONE 'Asia/Shanghai'")
   const ready = (await db.query("SELECT to_regclass('jiashi.shop') AS table_name")).rows[0].table_name
   if (!ready) {
-    const files = ['01','02','03','05','06','08','10_dp']
+    const files = ['01','02_ten','03','05','06','08','11_merchant','12_demo']
     const batch = files.map(file => sql(file).trim().replace(/^begin;/i,'').replace(/commit;$/i,'')).join('\n')
     await db.exec('BEGIN;\n' + batch + '\nCOMMIT;')
+  }
+  if (ready && !(await db.query("SELECT to_regclass('jiashi.merchant') AS m")).rows[0].m) {
+    const batch=['11_merchant','12_demo'].map(x=>sql(x).trim().slice(6,-7)).join('\n')
+    await db.exec('BEGIN;'+batch+'COMMIT;')
   }
   await db.exec('SET search_path=jiashi,pg_catalog')
   return db
 }
 export async function action(db, actor, payload) {
-  if (!['demo_zhang','demo_li','admin'].includes(actor)) throw Error('演示身份无效')
+  if (!['demo_zhang','demo_li','admin','demo_owner'].includes(actor)) throw Error('演示身份无效')
   const result = await db.query('SELECT jiashi.act($1::text,$2::jsonb) AS result',[actor,JSON.stringify(payload)])
   return result.rows[0].result
 }
