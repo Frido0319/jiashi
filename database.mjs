@@ -15,11 +15,13 @@ export async function connect(directory) {
     const batch=['11_merchant','12_demo'].map(x=>sql(x).trim().slice(6,-7)).join('\n')
     await db.exec('BEGIN;'+batch+'COMMIT;')
   }
+  if (!(await db.query("SELECT to_regclass('jiashi.merchant_application') AS m")).rows[0].m) await db.exec(sql("14_admission"))
   await db.exec('SET search_path=jiashi,pg_catalog')
+  await db.exec("insert into jiashi.person values('demo_apply','入驻体验',false) on conflict do nothing")
   return db
 }
 export async function action(db, actor, payload) {
-  if (!['demo_zhang','demo_li','admin','demo_owner'].includes(actor)) throw Error('演示身份无效')
+  if (!['demo_zhang','demo_li','admin','demo_owner','demo_apply'].includes(actor)) throw Error('演示身份无效')
   const result = await db.query('SELECT jiashi.act($1::text,$2::jsonb) AS result',[actor,JSON.stringify(payload)])
   return result.rows[0].result
 }
