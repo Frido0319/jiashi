@@ -269,59 +269,50 @@
           </button>
         </section>
         <section v-if="page === 'room'">
-          <div class="row">
+          <div class="row room-head">
             <h1>一起吃</h1>
+            <form
+              class="join-code"
+              @submit.prevent="
+                mutate('join', { code: code.trim().toUpperCase() })
+              "
+            >
+              <input
+                placeholder="8 位房间号"
+                aria-label="8 位房间号"
+                required
+                pattern="[0-9a-fA-F]{8}"
+                maxlength="8"
+                v-model.trim="code"
+              />
+              <button class="dark" :disabled="busy || code.length !== 8">
+                加入房间
+              </button>
+            </form>
+          </div>
+          <div v-if="rooms.length" class="row room-tools">
+            <button @click="choosing = !showPicker">
+              {{ showPicker ? "收起选店" : "＋ 创建新房间" }}
+            </button>
             <button @click="refresh">刷新进度</button>
           </div>
-          <details
-            class="joinpanel"
-            :open="!!picks.length || !rooms.length"
-            :key="rooms.length + '-' + picks.length"
-          >
-            <summary>＋ 创建房间或加入朋友的房间</summary>
-            <div class="split">
-              <article>
-                <h3>创建房间</h3>
-                <p>在发现美食页挑选 2 至 8 家餐厅。</p>
-                <button v-for="i in picks" :key="i" @click="toggle(i)">
-                  {{ shop(i).name }} ×
-                </button>
-                <div class="actions">
-                  <button @click="go('explore')">继续选店</button
-                  ><button
-                    class="primary"
-                    :disabled="picks.length < 2"
-                    @click="mutate('create', { ids: picks })"
-                  >
-                    创建房间
-                  </button>
-                </div>
-              </article>
-              <article>
-                <h3>加入朋友的房间</h3>
-                <form
-                  @submit.prevent="
-                    mutate('join', { code: code.trim().toUpperCase() })
-                  "
-                >
-                  <input
-                    placeholder="8 位房间号"
-                    maxlength="8"
-                    required
-                    v-model="code"
-                  />
-                  <button class="dark">加入</button>
-                </form>
-                <p v-if="demo">
-                  用另一个浏览器窗口打开相同网址，切换到小郭后输入房间号。
-                </p>
-              </article>
-            </div>
-          </details>
+          <RoomPicker
+            v-if="showPicker"
+            :shops="shops"
+            :picks="picks"
+            :media="media"
+            :frame="frame"
+            :busy="busy"
+            @pick="setPicks"
+            @create="mutate('create', $event)"
+          />
           <article v-for="r in rooms" :key="r.code" class="party">
             <div class="row">
               <h3>房间 {{ r.code }}</h3>
-              <small>{{ phases[r.phase] }}</small>
+              <small>{{ phases[r.phase] }} · {{ r.members.length }} 人</small>
+              <button v-if="r.phase === 'ready'" @click="copyCode(r.code)">
+                复制房间号
+              </button>
             </div>
             <p v-if="r.phase !== 'voting'">
               <span v-for="m in r.members" :key="m.name"
@@ -332,13 +323,15 @@
               </span>
             </p>
             <div v-if="r.phase === 'ready'">
+              <p v-if="r.budget">我的人均上限 ¥{{ r.budget }} · 投票时可调整</p>
               <p>{{ r.ids.map((i) => shop(i).name).join(" · ") }}</p>
               <button
                 v-if="me.uid === r.host"
                 class="primary"
+                :disabled="r.members.length < 2 || busy"
                 @click="mutate('start', { code: r.code })"
               >
-                开始投票</button
+                {{ r.members.length < 2 ? "等待朋友加入" : "开始投票" }}</button
               ><span v-else>等待房主开始</span>
             </div>
             <RoomDeck
@@ -658,6 +651,7 @@
 <script>
 import Admission from "./Admission.vue";
 import ManageFood from "./ManageFood.vue";
+import RoomPicker from "./RoomPicker.vue";
 import RoomDeck from "./RoomDeck.vue";
 import { api } from "../services/food";
 import KPicker from "@kesplus/design-components/lib/stories/materials/business/select/select-picker.vue.js";
@@ -674,7 +668,7 @@ async function send(b) {
   return data;
 }
 export default {
-  components: { KPicker, RoomDeck, ManageFood, Admission },
+  components: { RoomPicker, KPicker, RoomDeck, ManageFood, Admission },
   provide() {
     return {
       [Symbol.for("KRequest")]: {
@@ -766,6 +760,7 @@ export default {
       picks: [],
       detail: null,
       code: "",
+      choosing: null,
 
       form: null,
       edit: null,
@@ -784,6 +779,13 @@ export default {
     };
   },
   computed: {
+    showPicker() {
+      return (
+        !this.rooms.length ||
+        (this.choosing ??
+          (this.picks.length > 0 || !this.rooms.some((r) => !r.done)))
+      );
+    },
     today() {
       return new Date().toLocaleDateString("sv-SE");
     },
@@ -853,6 +855,7 @@ export default {
       .catch(() => {});
     if (this.demo) {
       this.route = () => {
+        this.choosing = null;
         this.page = location.hash.slice(1) || "explore";
         this.close();
         this.reset();
@@ -908,6 +911,7 @@ export default {
       else this.$router.push("/jiashi/" + k);
     },
     switchUser(x) {
+      sessionStorage.removeItem("jiaPicks");
       sessionStorage.actor = x;
       history.replaceState(null, "", location.pathname);
       location.reload();
@@ -923,6 +927,14 @@ export default {
         const r = await send({ op: "read" });
         if (v === this.rev) {
           Object.assign(this, r);
+          // Remember the collapsed picker when a live room becomes a result.
+          if (
+            this.page === "room" &&
+            this.choosing === null &&
+            !this.picks.length &&
+            this.rooms.some((room) => !room.done)
+          )
+            this.choosing = false;
           if (r.me.store || r.me.manager) this.page = "manage";
           else if (
             ![
@@ -1003,6 +1015,18 @@ export default {
       this.detail =
         this.visible[Math.floor(Math.random() * this.visible.length)].id;
     },
+    async copyCode(code) {
+      try {
+        await navigator.clipboard.writeText(code);
+        this.tell("房间号已复制");
+      } catch {
+        this.tell("请手动复制房间号 " + code);
+      }
+    },
+    setPicks(ids) {
+      this.picks = ids;
+      sessionStorage.jiaPicks = JSON.stringify(ids);
+    },
     toggle(i) {
       if (this.picks.includes(i))
         this.picks = this.picks.filter((x) => x !== i);
@@ -1054,6 +1078,7 @@ export default {
       try {
         const r = await send({ ...b, op });
         this.close();
+        if (["create", "join", "finish"].includes(op)) this.choosing = false;
         if (op === "create") {
           this.picks = [];
           sessionStorage.removeItem("jiaPicks");
@@ -1707,15 +1732,35 @@ export default {
     padding-top: 14px;
   }
 }
-.eat .joinpanel {
-  margin: 0 0 18px;
+.eat .room-head,
+.eat .room-tools {
+  margin-bottom: 18px;
 }
-.eat .joinpanel summary {
-  font-size: 15px;
-  font-weight: 650;
-  color: #a43211;
-  cursor: pointer;
-  margin-bottom: 14px;
+.eat .room-head h1 {
+  margin: 0;
+}
+.eat .join-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.eat .join-code input {
+  margin: 0;
+  width: 156px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .eat .room-head h1 {
+    font-size: 27px;
+  }
+  .eat .join-code input {
+    width: 122px;
+    padding: 8px;
+  }
+  .eat .join-code button {
+    padding: 8px;
+  }
 }
 .eat .party > p {
   margin: 0 0 12px;
