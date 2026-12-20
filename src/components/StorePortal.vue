@@ -1,21 +1,42 @@
 <script setup>
 import Admission from "./Admission.vue";
-import { ref, onMounted } from "vue";
+import { ref, onMounted, watch } from "vue";
 import { compress } from "./compress";
-const props = defineProps(["allShops", "shop", "send", "refresh"]);
+const props = defineProps([
+  "media",
+  "frame",
+  "allShops",
+  "shop",
+  "send",
+  "refresh",
+]);
 const emit = defineEmits(["menu", "tell", "detail"]);
 const form = ref({ ...props.shop }),
   stats = ref({}),
+  dishes = ref([]),
   reviews = ref([]),
   busy = ref(false),
   error = ref("");
+let version = 0;
+watch(
+  () => props.shop,
+  (shop) => {
+    form.value = { ...shop };
+    load();
+  },
+);
 async function load() {
+  const rev = ++version;
+  error.value = "";
   const id = props.shop.id;
   try {
-    const [s, r] = await Promise.all([
+    const [s, r, m] = await Promise.all([
       props.send({ op: "storeRead", id }),
       props.send({ op: "reviews", id }),
+      props.send({ op: "menu", id }),
     ]);
+    if (rev !== version) return;
+    dishes.value = m.items;
     stats.value = s;
     reviews.value = r.items;
   } catch (e) {
@@ -25,6 +46,9 @@ async function load() {
 const section = ref("经营概览"),
   drafts = ref({});
 async function reply(r) {
+  if (busy.value || !drafts.value[r.id]?.trim()) return;
+  busy.value = true;
+  error.value = "";
   try {
     await props.send({
       op: "reply",
@@ -37,6 +61,8 @@ async function reply(r) {
     await load();
   } catch (e) {
     emit("tell", e.message);
+  } finally {
+    busy.value = false;
   }
 }
 onMounted(load);
@@ -80,14 +106,19 @@ async function save() {
 <template>
   <div class="store-portal">
     <p v-if="error" role="alert">{{ error }}</p>
-    <small>商家中心　/　{{ shop.area }} · {{ shop.kind }}</small>
-    <h1>{{ shop.name }}</h1>
-    <div class="ja-tabs">
+    <div class="row work-title">
+      <div>
+        <small>{{ shop.area }}　/　{{ shop.kind }}</small>
+        <h1>{{ shop.name }}</h1>
+      </div>
+      <button @click="emit('detail')">预览门店 ↗</button>
+    </div>
+    <div class="workspace-nav">
       <button
         v-for="t in ['经营概览', '店铺管理', '菜品管理', '顾客评价']"
         :key="t"
-        :class="{ dark: section === t }"
-        @click="section = t"
+        :aria-pressed="section === t"
+        @click="t === '菜品管理' ? emit('menu', shop) : (section = t)"
       >
         {{ t }}
       </button>
@@ -96,7 +127,6 @@ async function save() {
       <article>
         <div class="row">
           <h2>店铺资料</h2>
-          <button @click="emit('detail')">查看门店 ↗</button>
         </div>
         <form @submit.prevent="save">
           <p>{{ shop.addr || "详细地址待补充，请提交门店资料变更" }}</p>
@@ -144,34 +174,94 @@ async function save() {
       />
     </div>
     <div v-else>
-      <article v-if="section === '经营概览'">
-        <p>
-          收藏人数　<b>{{ stats.favorites ?? 0 }}</b
-          >　　　 选餐喜欢次数　<b>{{ stats.likes ?? 0 }}</b>
-        </p>
-        <div class="row">
-          <h2>顾客评分</h2>
-          <button @click="load">刷新评分</button>
-        </div>
-        <strong class="sp-score">{{ stats.score ?? "—" }}</strong> / 5　{{
-          stats.count ?? 0
-        }}
-        条公开短评
-        <div
-          class="sp-line"
-          v-for="(title, key) in {
-            taste: '口味',
-            value: '性价比',
-            service: '服务',
-          }"
-          :key="key"
-        >
-          {{ title }}<meter :value="stats[key] || 0" min="0" max="5" /><b>{{
-            stats[key] ?? "—"
-          }}</b>
-        </div>
-        <p v-if="!stats.count">暂无已通过审核的短评</p>
-      </article>
+      <div v-if="section === '经营概览'" class="overview">
+        <article class="summary">
+          <div class="row">
+            <h2>顾客评分</h2>
+            <button @click="load">刷新</button>
+          </div>
+          <strong class="sp-score">{{ stats.score ?? "—" }}</strong> / 5　{{
+            stats.count ?? 0
+          }}
+          条公开短评
+          <div
+            class="sp-line"
+            v-for="(title, key) in {
+              taste: '口味',
+              value: '性价比',
+              service: '服务',
+            }"
+            :key="key"
+          >
+            {{ title }}<meter :value="stats[key] || 0" min="0" max="5" /><b>{{
+              stats[key] ?? "—"
+            }}</b>
+          </div>
+          <div class="indicators">
+            <div
+              v-for="(value, label) in {
+                收藏人数: stats.favorites,
+                选餐喜欢次数: stats.likes,
+              }"
+              :key="label"
+            >
+              <small>{{ label }}</small
+              ><strong>{{ value ?? "—" }}</strong>
+            </div>
+          </div>
+          <button class="link" @click="section = '顾客评价'">
+            查看评价与回复 →
+          </button>
+        </article>
+        <article>
+          <div class="row">
+            <h2>
+              招牌菜 <small>{{ dishes.length }} / 3</small>
+            </h2>
+            <button v-if="dishes.length < 3" @click="emit('menu', shop, 0)">
+              ＋ 新增菜品
+            </button>
+          </div>
+          <div class="dish" v-for="(d, i) in dishes" :key="d.pos">
+            <div class="thumb">
+              <img v-if="d.photo" :src="d.photo" :alt="d.name" />
+              <img
+                v-else-if="media(shop)?.[2].length === 3"
+                class="crop"
+                :style="frame(shop, i)"
+                :src="'/local-cover/' + shop.id"
+                :alt="d.name"
+              />
+              <span v-else>0{{ i + 1 }}</span>
+            </div>
+            <div>
+              <strong>{{ d.name }}</strong
+              ><small>{{
+                d.price ? "¥" + d.price + " / " + d.unit : "待补单价"
+              }}</small>
+            </div>
+            <button
+              :aria-label="'编辑 ' + d.name"
+              @click="emit('menu', shop, d.pos)"
+            >
+              编辑
+            </button>
+          </div>
+          <p v-if="!dishes.length">
+            添加第一道招牌菜，让同学看到菜品照片和价格。
+          </p>
+        </article>
+        <article class="daily">
+          <div>
+            <small>营业时间</small><strong>{{ shop.hours || "待补充" }}</strong>
+          </div>
+          <div>
+            <small>人均消费</small
+            ><strong>{{ shop.price ? "¥" + shop.price : "待补充" }}</strong>
+          </div>
+          <button @click="section = '店铺管理'">修改营业资料 →</button>
+        </article>
+      </div>
       <article v-else-if="section === '顾客评价'">
         <button @click="load">刷新评价</button>
         <p v-if="!reviews.length">还没有公开评价</p>
@@ -192,22 +282,122 @@ async function save() {
               maxlength="240"
               placeholder="回复这条评价"
               v-model.trim="drafts[r.id]"
-            /><button class="primary">提交回复</button>
+            /><button :disabled="busy || !drafts[r.id]" class="primary">
+              提交回复
+            </button>
           </form>
         </div>
-      </article>
-      <article v-else>
-        <div class="row">
-          <h2>本店推荐菜</h2>
-          <button class="dark" @click="emit('menu', shop)">管理菜品</button>
-        </div>
-        <p v-for="(d, i) in shop.dishes" :key="d">{{ i + 1 }}　{{ d }}</p>
-        <small>最多三道，可维护价格、单位和照片。</small>
       </article>
     </div>
   </div>
 </template>
 <style scoped>
+.store-portal .overview {
+  display: grid;
+  grid-template-columns: 1fr 1.22fr;
+  gap: 18px;
+}
+.store-portal .overview article {
+  margin: 0;
+  max-width: none;
+  min-width: 0;
+  padding: 24px;
+}
+.overview h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.indicators,
+.daily {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.indicators {
+  padding: 14px 0;
+  margin-top: 18px;
+  border-top: 1px solid #ebe6df;
+}
+.indicators > div,
+.daily > div {
+  flex: 1;
+}
+.indicators strong,
+.daily strong,
+.dish small {
+  display: block;
+}
+.indicators strong {
+  font-size: 23px;
+}
+.overview .daily {
+  grid-column: 1/-1;
+}
+.overview button.link {
+  border: 0;
+  padding: 0;
+  color: var(--orange);
+  font-weight: 700;
+}
+.dish {
+  display: grid;
+  grid-template-columns: 72px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid #eee9de;
+}
+.dish:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.thumb {
+  width: 72px;
+  height: 51px;
+  background: #f8edda;
+  border-radius: 14px;
+  overflow: hidden;
+  text-align: center;
+  line-height: 51px;
+  font-weight: 700;
+  color: #9c5724;
+}
+.store-portal .dish .thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  margin: 0;
+}
+.store-portal .dish .thumb img.crop {
+  height: auto;
+}
+@media (max-width: 760px) {
+  .store-portal .overview {
+    grid-template-columns: 100%;
+    gap: 12px;
+  }
+  .store-portal .overview article {
+    padding: 16px;
+  }
+  .dish {
+    grid-template-columns: 56px 1fr auto;
+    gap: 10px;
+  }
+  .thumb {
+    width: 56px;
+    height: 40px;
+    line-height: 40px;
+  }
+  .daily > div:first-child {
+    flex-basis: 100%;
+  }
+}
+
 .comment {
   border-top: 1px solid #eee;
   padding: 18px 0;
