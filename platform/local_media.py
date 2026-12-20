@@ -4,7 +4,7 @@ import json
 def install(app):
  root=Path(__file__).resolve().parent
  photos=root.parent/'private-media'
- data=json.loads((root.parent/'media.json').read_text())
+ data=json.loads((root.parent/'media.json').read_text(encoding='utf-8'))
  @app.get('/local-covers')
  def covers():
   return {k:v for k,v in data.items() if (photos/(('%03d.png')%int(k))).is_file()}
