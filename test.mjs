@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 try {
   const db=await connect()
   await db.exec(sql("18_menu"))
-  assert.equal((await action(db,"admin",{op:"overview"})).priced,11)
+  await db.exec(sql('20_demo_prices'))
+  assert.equal((await db.query("select count(*)::int n from jiashi.dish where origin like '演示估价%'")).rows[0].n,19)
+  assert.equal((await action(db,"admin",{op:"overview"})).priced,30)
   assert.equal((await db.query("select unit from jiashi.dish where shop_id=8 and unit_price=38")).rows[0].unit,"斤")
-  for (const file of ['07_regression','09_access','13_store_test','15_admission_test','17_room_test']) {
+  for (const file of ['07_regression','09_access','13_store_test','15_admission_test','17_room_test','21_price_test']) {
     await db.exec(sql(file))
     console.log(file, 'PASS')
   }

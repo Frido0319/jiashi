@@ -18,6 +18,8 @@ export async function connect(directory) {
   if (!(await db.query("SELECT to_regclass('jiashi.merchant_application') AS m")).rows[0].m) await db.exec(sql("14_admission"))
   if (!(await db.query("SELECT to_regprocedure('jiashi.room_budget(text)') AS f")).rows[0].f) await db.exec(sql("16_room_budget"))
   await db.exec(sql("18_menu"))
+  if (!(await db.query("SELECT to_regprocedure('jiashi.dish_price_source()') AS f")).rows[0].f) await db.exec(sql("19_price_rules"))
+  await db.exec(sql("20_demo_prices"))
   await db.exec('SET search_path=jiashi,pg_catalog')
   await db.exec("insert into jiashi.person values('demo_apply','入驻体验',false) on conflict do nothing")
   return db

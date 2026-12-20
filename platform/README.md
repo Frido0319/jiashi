@@ -7,12 +7,12 @@
 先建好 KES Plus 应用并确认其业务库。用有权限的账号连接该库，在空的 jiashi 模式环境下按下列顺序用 ksql 的 -f 选项执行 UTF-8 文件。每次启用 -v ON_ERROR_STOP=1。不要在现有业务库重复建表。
 
 ```text
-01.sql → 02_ten.sql → 03.sql → 05.sql → 06.sql → 08.sql → 11_merchant.sql → 14_admission.sql → 16_room_budget.sql → 18_menu.sql
+01.sql → 02_ten.sql → 03.sql → 05.sql → 06.sql → 08.sql → 11_merchant.sql → 14_admission.sql → 16_room_budget.sql → 18_menu.sql → 19_price_rules.sql → 20_demo_prices.sql
 ```
 
 旧版 215 店库先停写，使用 sys_dump 备份 jiashi 模式并确认可恢复。已更新至 V1.7.1 的库依次执行 11_merchant.sql、14_admission.sql 和 16_room_budget.sql。v1.8 从 14 开始，v2.0 RC1 和 RC2 仅执行一次 16_room_budget.sql，详见[迁移与验收](ADMISSION.md)。已有历史门店仍在库内，原始 11–215 号点评店默认隐藏。旧库升级前请先结束已有选餐房间。新库不要导入旧版 02.sql 或 10_dp.sql。业务表检查应有 10 家可见、30 个推荐菜位、9 个可见分类。
 
-已有 16 号脚本的正式库只需停写、备份并执行 [18_menu.sql](../sql/18_menu.sql)。脚本按原门店链接和旧值补充营业时间，仅给初始版本且无价格和单位的推荐菜填价。可重复运行。先在事务中用 ROLLBACK 替换末尾 COMMIT 演练，原始十店库应更新 11 道菜和 8 家店。已维护过的数据可能命中更少。提交后需回退时，在恢复库核对备份，只还原此次修改且此后未再编辑的记录。
+已有 16 号脚本的正式库先停写、备份并执行 [18_menu.sql](../sql/18_menu.sql)。脚本按原门店链接和旧值补充营业时间，仅给初始版本且无价格和单位的推荐菜填价。可重复运行。先在事务中用 ROLLBACK 替换末尾 COMMIT 演练，原始十店库应更新 11 道菜和 8 家店。已维护过的数据可能命中更少。提交后需回退时，在恢复库核对备份，只还原此次修改且此后未再编辑的记录。
 
 16_room_budget.sql 复用 member.budget，在建房事务内保存房主预算。迁移前停止写入，检查 room_budget(text) 不存在并试恢复备份。单独回退此迁移时可在事务中恢复 14_admission.sql 的 act 函数定义（用 CREATE OR REPLACE），再删除 room_budget(text)，保留已保存的预算。17_room_test.sql 在带初始十店数据的隔离库验证预算、结算和解绑重申，最后回滚。
 
@@ -60,3 +60,10 @@ JIASHI_DIST=/path/to/your-app/dist python3 platform/serve_kes.py
 ```
 
 打开 http://127.0.0.1:7827/jiashi/explore，用平台分配的账号登录，检查类别、管理权限及投票。若登录后查不到用户，核实角色当前值、业务库与 person 表。代理仅供本机开发。没有该平台环境时使用仓库根目录的跨平台体验版。
+
+
+### 从 18 号版本升级
+
+暂停写入，备份 jiashi 模式并确认可恢复。按顺序执行 19_price_rules.sql 和 20_demo_prices.sql。前者沿用 16 号的 act 入口，增加投票预算检查和价格来源触发器。后者只为原始十店中未编辑的无价推荐菜写入 19 条演示估价。真实营业环境跳过 20 号。用 21_price_test.sql 在课程十店库复测，测试带回滚。不要重放建库脚本。
+
+回退时在停写状态下还原升级前备份。若升级后已有业务写入，先在独立库恢复备份，只还原未被再次编辑的估价行、旧 act 函数及触发器状态，核对后再切换。体验版回退需同时还原旧代码及数据目录备份。
