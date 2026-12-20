@@ -4,8 +4,8 @@ do $$
 declare r jsonb; x int; v bigint;
 begin
  if jsonb_array_length(act('demo_zhang','{"op":"read"}')->'shops')<>10 then raise exception 'count';end if;
- perform act('demo_owner','{"op":"storeSave","id":2,"name":"商家测试店","addr":"示例地址","hours":"10:00-21:00","price":38}');
- if not exists(select 1 from shop where id=2 and price=38 and name='商家测试店') then raise exception 'profile';end if;
+ perform act('demo_owner',jsonb_build_object('op','storeSave','id',2,'name',(select name from shop where id=2),'addr',(select addr from shop where id=2),'hours','10:00-21:00','price',38));
+ if not exists(select 1 from shop where id=2 and price=38) then raise exception 'profile';end if;
  perform act('demo_owner','{"op":"dishSave","id":2,"pos":1,"name":"测试菜","revision":1,"price":15,"unit":"份"}');
  insert into meal(uid,shop_id,day,paid,taste,service,value_score,note) values ('demo_li',2,current_date,24,5,4,3,'private') returning id into x;
  perform act('demo_li',jsonb_build_object('op','publish','id',x,'body','公开测试'));

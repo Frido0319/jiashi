@@ -1,5 +1,6 @@
 <script setup>
 import { compress } from "./compress";
+import Admission from "./Admission.vue";
 import StorePortal from "./StorePortal.vue";
 import { ref, computed, watch, onMounted } from "vue";
 const props = defineProps([
@@ -11,7 +12,8 @@ const props = defineProps([
   "refresh",
 ]);
 const emit = defineEmits(["edit", "remove", "tell", "detail"]);
-const tab = ref("门店与菜品"),
+const replies = ref([]);
+const tab = ref("平台概览"),
   busy = ref(false),
   stats = ref({}),
   queue = ref([]),
@@ -54,14 +56,30 @@ async function load() {
   if (props.owner) return;
   const n = ++rev;
   try {
-    const [v, q] = await Promise.all([
+    const [v, q, repliesData] = await Promise.all([
       props.send({ op: "overview", from: from.value, to: to.value }),
       props.send({ op: "queue" }),
+      props.send({ op: "replyQueue" }),
     ]);
     if (n === rev) {
+      replies.value = repliesData.items;
       stats.value = v;
       queue.value = q.list;
     }
+  } catch (e) {
+    emit("tell", e.message);
+  }
+}
+async function moderateReply(x, state) {
+  try {
+    await props.send({
+      op: "replyReview",
+      id: x.meal_id,
+      revision: x.revision,
+      version: x.version,
+      state,
+    });
+    await load();
   } catch (e) {
     emit("tell", e.message);
   }
@@ -178,6 +196,7 @@ async function moderate(x, state) {
 <template>
   <section class="ji-admin">
     <StorePortal
+      :all-shops="shops"
       v-if="owner"
       :shop="shops.find((s) => s.id === owner)"
       :send="send"
@@ -207,7 +226,7 @@ async function moderate(x, state) {
       </div>
       <div class="ja-tabs">
         <button
-          v-for="n in ['门店与菜品', '评价审核', '统计分析']"
+          v-for="n in ['平台概览', '入驻审核', '门店与菜品', '评价审核']"
           :class="{ dark: tab === n }"
           @click="switchTo(n)"
           :key="n"
@@ -215,7 +234,14 @@ async function moderate(x, state) {
           {{ n }}
         </button>
       </div>
-      <article v-if="tab === '门店与菜品'">
+      <Admission
+        v-if="tab === '入驻审核'"
+        :admin="true"
+        :shops="shops"
+        :send="send"
+        :refresh="refresh"
+      />
+      <article v-else-if="tab === '门店与菜品'">
         <div class="row ja-find">
           <input
             type="search"
@@ -251,6 +277,13 @@ async function moderate(x, state) {
         </div>
       </article>
       <div v-else-if="tab === '评价审核'">
+        <article v-for="x in replies" :key="x.meal_id">
+          <strong>{{ x.name }} · 商家回复待审</strong>
+          <p>学生短评　{{ x.note }}</p>
+          <p>商家回复　{{ x.body }}</p>
+          <button @click="moderateReply(x, 'approved')">通过回复</button
+          ><button @click="moderateReply(x, 'rejected')">驳回回复</button>
+        </article>
         <div class="ja-tabs">
           <button
             v-for="(text, k) in labels"

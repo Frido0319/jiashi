@@ -7,7 +7,7 @@
           <button
             v-for="(label, key) in tabs"
             :key="key"
-            :class="{ on: page === key }"
+            :class="{ on: page === key || (key === 'mine' && personal[page]) }"
             @click="go(key)"
           >
             {{ label }}
@@ -21,6 +21,7 @@
         >
           <option value="demo_zhang">演示 · 小张</option>
           <option value="demo_li">演示 · 小郭</option>
+          <option value="demo_apply">演示 · 入驻体验</option>
           <option value="demo_owner">演示 · 商家</option>
           <option value="admin">演示 · 管理员</option></select
         ><b v-else>{{ me.label }}</b>
@@ -30,377 +31,413 @@
       <div v-if="msg" role="status" class="toast" @click="msg = ''">
         {{ msg }}
       </div>
-      <section v-if="!me.store && (page === 'explore' || page === 'stars')">
-        <div class="hero" v-if="page === 'explore'">
-          <div>
-            <small>同济大学　 /　 嘉定校区</small>
-            <h1>今天，去哪吃？</h1>
-            <p>从 {{ shops.length }} 家候选店里挑几家，和朋友一起选。</p>
-            <button class="primary" @click="go('room')">发起选餐　↗</button>
-            <button @click="randomPick">随机挑一家</button>
-          </div>
-          <svg viewBox="0 0 420 240" aria-hidden="true">
-            <ellipse cx="206" cy="136" rx="146" ry="100" fill="#efae64" />
-            <ellipse cx="206" cy="121" rx="146" ry="100" fill="#fff9ea" />
-            <ellipse cx="206" cy="121" rx="124" ry="82" fill="#ac3c21" />
-            <ellipse cx="206" cy="118" rx="119" ry="76" fill="#ea6535" />
-            <g
-              fill="none"
-              stroke="#ffcd65"
-              stroke-width="7"
-              stroke-linecap="round"
+      <template v-if="me.uid && !me.manager && !me.store">
+        <section v-if="page === 'mine'" class="profile">
+          <small>嘉食记　/　个人中心</small>
+          <h1>{{ me.label }}，今天吃得怎么样？</h1>
+          <button v-for="(name, key) in personal" :key="key" @click="go(key)">
+            <strong>{{ name }}</strong
+            ><span
+              >{{
+                {
+                  stars: shops.filter((s) => s.fav).length + " 家餐厅",
+                  diary: meals.length + " 次记录",
+                  stats: "查看消费与偏好",
+                  apply: "认领、新店与进度",
+                }[key]
+              }}　↗</span
             >
-              <path
-                v-for="j in 6"
-                :key="j"
-                :transform="'translate(0 ' + j * 9 + ')'"
-                d="M109 101 Q130 67 174 94 T241 76 Q256 56 285 70"
-              />
-            </g>
-            <g transform="rotate(-22 155 91)">
-              <ellipse cx="155" cy="91" rx="52" ry="36" fill="#fffae1" />
-              <ellipse cx="156" cy="91" rx="27" ry="22" fill="#ffb32c" />
-            </g>
-            <g fill="#387b51">
-              <ellipse
-                v-for="j in 5"
-                :key="j"
-                cx="267"
-                cy="155"
-                rx="14"
-                ry="33"
-                :transform="'rotate(' + j * 35 + ' 242 144)'"
-              />
-            </g>
-            <g stroke="#532e21" stroke-width="7" stroke-linecap="round">
-              <path d="M214 120L388 6 M221 132L405 25" />
-            </g>
-          </svg>
-        </div>
-        <h2>
-          {{ page === "stars" ? "我的收藏" : "附近餐厅" }}
-          <small>{{ visible.length }} 家</small>
-        </h2>
-        <form class="filters" @submit.prevent="search">
-          <input placeholder="搜索店名或菜品" v-model="q" />
-          <div class="kp">
-            <k-picker
-              :key="pickerRev"
-              v-model="kind"
-              placeholder="全部类别"
-              :request-option="pickerOptions"
-            />
-          </div>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            placeholder="最低人均"
-            v-model="lo"
-          /><input
-            type="number"
-            min="0"
-            step="any"
-            placeholder="最高人均"
-            v-model="hi"
-          />
-          <button class="dark">查询</button
-          ><button type="button" @click="reset">重置</button>
-        </form>
-        <div class="row">
-          <button
-            :class="{ selected: recent }"
-            @click="
-              recent = !recent;
-              search();
-            "
-          >
-            近 7 天没吃过 {{ recent ? "✓" : "＋" }}</button
-          ><small>当前候选 {{ visible.length }} 家</small>
-        </div>
-        <div class="chips">
-          <button
-            v-for="z in zones"
-            :key="z"
-            :class="{ on: area === z }"
-            @click="
-              area = z;
-              limit = 12;
-            "
-          >
-            {{ z }}
           </button>
-        </div>
-        <div class="grid">
-          <article v-for="s in visible.slice(0, limit)" :key="s.id">
-            <button v-if="s.cover" class="store-cover" @click="showDish(s, 0)">
-              <img :src="s.cover" :alt="s.name" />
-            </button>
-            <div
-              v-else-if="media(s)"
-              class="foodpic"
-              :class="{ solo: !photos(s) }"
-            >
-              <button
-                v-for="j in photos(s) ? 3 : 1"
-                :key="j"
-                class="plate"
-                :aria-label="'查看 ' + (photos(s) ? s.dishes[j - 1] : s.name)"
-                @click="showDish(s, j - 1)"
+        </section>
+        <button v-if="personal[page]" @click="go('mine')">← 返回我的</button>
+        <Admission
+          v-if="page === 'apply'"
+          :shops="shops"
+          :send="requestFood"
+          :refresh="refresh"
+        />
+        <section v-if="!me.store && (page === 'explore' || page === 'stars')">
+          <div class="hero" v-if="page === 'explore'">
+            <div>
+              <small>同济大学　 /　 嘉定校区</small>
+              <h1>今天，去哪吃？</h1>
+              <p>从 {{ shops.length }} 家候选店里挑几家，和朋友一起选。</p>
+              <button class="primary" @click="go('room')">发起选餐　↗</button>
+              <button @click="randomPick">随机挑一家</button>
+            </div>
+            <svg viewBox="0 0 420 240" aria-hidden="true">
+              <ellipse cx="206" cy="136" rx="146" ry="100" fill="#efae64" />
+              <ellipse cx="206" cy="121" rx="146" ry="100" fill="#fff9ea" />
+              <ellipse cx="206" cy="121" rx="124" ry="82" fill="#ac3c21" />
+              <ellipse cx="206" cy="118" rx="119" ry="76" fill="#ea6535" />
+              <g
+                fill="none"
+                stroke="#ffcd65"
+                stroke-width="7"
+                stroke-linecap="round"
               >
-                <img
-                  :src="'/local-cover/' + s.id"
-                  :alt="photos(s) ? s.dishes[j - 1] : s.name"
-                  :style="frame(s, j - 1)"
-                  loading="lazy"
-                  @error="delete covers[s.id]"
+                <path
+                  v-for="j in 6"
+                  :key="j"
+                  :transform="'translate(0 ' + j * 9 + ')'"
+                  d="M109 101 Q130 67 174 94 T241 76 Q256 56 285 70"
                 />
-                <span v-if="j === 1 && photos(s)">{{ s.dishes[0] }}</span>
-              </button>
+              </g>
+              <g transform="rotate(-22 155 91)">
+                <ellipse cx="155" cy="91" rx="52" ry="36" fill="#fffae1" />
+                <ellipse cx="156" cy="91" rx="27" ry="22" fill="#ffb32c" />
+              </g>
+              <g fill="#387b51">
+                <ellipse
+                  v-for="j in 5"
+                  :key="j"
+                  cx="267"
+                  cy="155"
+                  rx="14"
+                  ry="33"
+                  :transform="'rotate(' + j * 35 + ' 242 144)'"
+                />
+              </g>
+              <g stroke="#532e21" stroke-width="7" stroke-linecap="round">
+                <path d="M214 120L388 6 M221 132L405 25" />
+              </g>
+            </svg>
+          </div>
+          <h2>
+            {{ page === "stars" ? "我的收藏" : "附近餐厅" }}
+            <small>{{ visible.length }} 家</small>
+          </h2>
+          <form class="filters" @submit.prevent="search">
+            <input placeholder="搜索店名或菜品" v-model="q" />
+            <div class="kp">
+              <k-picker
+                :key="pickerRev"
+                v-model="kind"
+                placeholder="全部类别"
+                :request-option="pickerOptions"
+              />
             </div>
-            <div class="row">
-              <span class="tag">{{ s.kind }}</span
-              ><button
-                class="heart"
-                :aria-label="s.fav ? '取消收藏' : '收藏'"
-                @click="mutate('star', { id: s.id })"
-              >
-                {{ s.fav ? "♥" : "♡" }}
-              </button>
-            </div>
-            <h3 @click="detail = s.id">{{ s.name }}</h3>
-            <div class="row">
-              <b class="price">{{ price(s) }}</b
-              ><small>{{ s.area }}</small>
-            </div>
-            <p v-if="photos(s)" class="dishlinks">
+            <input
+              type="number"
+              min="0"
+              step="any"
+              placeholder="最低人均"
+              v-model="lo"
+            /><input
+              type="number"
+              min="0"
+              step="any"
+              placeholder="最高人均"
+              v-model="hi"
+            />
+            <button class="dark">查询</button
+            ><button type="button" @click="reset">重置</button>
+          </form>
+          <div class="row">
+            <button
+              :class="{ selected: recent }"
+              @click="
+                recent = !recent;
+                search();
+              "
+            >
+              近 7 天没吃过 {{ recent ? "✓" : "＋" }}</button
+            ><small>当前候选 {{ visible.length }} 家</small>
+          </div>
+          <div class="chips">
+            <button
+              v-for="z in zones"
+              :key="z"
+              :class="{ on: area === z }"
+              @click="
+                area = z;
+                limit = 12;
+              "
+            >
+              {{ z }}
+            </button>
+          </div>
+          <div class="grid">
+            <article v-for="s in visible.slice(0, limit)" :key="s.id">
               <button
-                v-for="(name, i) in s.dishes"
-                :key="i"
-                @click="showDish(s, i)"
+                v-if="s.cover"
+                class="store-cover"
+                @click="showDish(s, 0)"
               >
-                {{ name }}
+                <img :src="s.cover" :alt="s.name" />
               </button>
-            </p>
-            <p v-else>
-              {{
-                s.dishes.length
-                  ? "可参考 · " + s.dishes.join(" / ")
-                  : s.addr || "菜品信息待补充"
-              }}
-            </p>
-            <div class="row">
-              <button @click="detail = s.id">查看详情</button
-              ><button
-                :class="{ selected: picks.includes(s.id) }"
-                @click="toggle(s.id)"
+              <div
+                v-else-if="media(s)"
+                class="foodpic"
+                :class="{ solo: !photos(s) }"
               >
-                {{ picks.includes(s.id) ? "✓ 已选" : "＋ 加入选餐" }}
-              </button>
-            </div>
-          </article>
-        </div>
-        <p v-if="!visible.length">
-          暂时没有匹配的店铺。试试放宽条件，或去找店页收藏餐厅。
-        </p>
-        <button v-if="visible.length > limit" @click="limit += 12">
-          再看 12 家 ↓
-        </button>
-        <button class="float primary" v-if="picks.length" @click="go('room')">
-          已选 {{ picks.length }} 家　去选餐 →
-        </button>
-      </section>
-      <section v-if="page === 'room'">
-        <div class="row">
-          <h1>一起吃</h1>
-          <button @click="refresh">刷新进度</button>
-        </div>
-        <details
-          class="joinpanel"
-          :open="!!picks.length || !rooms.length"
-          :key="rooms.length + '-' + picks.length"
-        >
-          <summary>＋ 创建房间或加入朋友的房间</summary>
-          <div class="split">
-            <article>
-              <h3>创建房间</h3>
-              <p>在找店页挑选 2 至 8 家餐厅。</p>
-              <button v-for="i in picks" :key="i" @click="toggle(i)">
-                {{ shop(i).name }} ×
-              </button>
-              <div class="actions">
-                <button @click="go('explore')">继续选店</button
-                ><button
-                  class="primary"
-                  :disabled="picks.length < 2"
-                  @click="mutate('create', { ids: picks })"
+                <button
+                  v-for="j in photos(s) ? 3 : 1"
+                  :key="j"
+                  class="plate"
+                  :aria-label="'查看 ' + (photos(s) ? s.dishes[j - 1] : s.name)"
+                  @click="showDish(s, j - 1)"
                 >
-                  创建房间
+                  <img
+                    :src="'/local-cover/' + s.id"
+                    :alt="photos(s) ? s.dishes[j - 1] : s.name"
+                    :style="frame(s, j - 1)"
+                    loading="lazy"
+                    @error="delete covers[s.id]"
+                  />
+                  <span v-if="j === 1 && photos(s)">{{ s.dishes[0] }}</span>
+                </button>
+              </div>
+              <div class="row">
+                <span class="tag">{{ s.kind }}</span
+                ><button
+                  class="heart"
+                  :aria-label="s.fav ? '取消收藏' : '收藏'"
+                  @click="mutate('star', { id: s.id })"
+                >
+                  {{ s.fav ? "♥" : "♡" }}
+                </button>
+              </div>
+              <h3 @click="detail = s.id">{{ s.name }}</h3>
+              <div class="row">
+                <b class="price">{{ price(s) }}</b
+                ><small>{{ s.area }}</small>
+              </div>
+              <p v-if="photos(s)" class="dishlinks">
+                <button
+                  v-for="(name, i) in s.dishes"
+                  :key="i"
+                  @click="showDish(s, i)"
+                >
+                  {{ name }}
+                </button>
+              </p>
+              <p v-else>
+                {{
+                  s.dishes.length
+                    ? "可参考 · " + s.dishes.join(" / ")
+                    : s.addr || "菜品信息待补充"
+                }}
+              </p>
+              <div class="row">
+                <button @click="detail = s.id">查看详情</button
+                ><button
+                  :class="{ selected: picks.includes(s.id) }"
+                  @click="toggle(s.id)"
+                >
+                  {{ picks.includes(s.id) ? "✓ 已选" : "＋ 加入选餐" }}
                 </button>
               </div>
             </article>
-            <article>
-              <h3>加入朋友的房间</h3>
-              <form
-                @submit.prevent="
-                  mutate('join', { code: code.trim().toUpperCase() })
-                "
+          </div>
+          <p v-if="!visible.length">
+            暂时没有匹配的店铺。试试放宽条件，或去找店页收藏餐厅。
+          </p>
+          <button v-if="visible.length > limit" @click="limit += 12">
+            再看 12 家 ↓
+          </button>
+          <button class="float primary" v-if="picks.length" @click="go('room')">
+            已选 {{ picks.length }} 家　去选餐 →
+          </button>
+        </section>
+        <section v-if="page === 'room'">
+          <div class="row">
+            <h1>一起吃</h1>
+            <button @click="refresh">刷新进度</button>
+          </div>
+          <details
+            class="joinpanel"
+            :open="!!picks.length || !rooms.length"
+            :key="rooms.length + '-' + picks.length"
+          >
+            <summary>＋ 创建房间或加入朋友的房间</summary>
+            <div class="split">
+              <article>
+                <h3>创建房间</h3>
+                <p>在找店页挑选 2 至 8 家餐厅。</p>
+                <button v-for="i in picks" :key="i" @click="toggle(i)">
+                  {{ shop(i).name }} ×
+                </button>
+                <div class="actions">
+                  <button @click="go('explore')">继续选店</button
+                  ><button
+                    class="primary"
+                    :disabled="picks.length < 2"
+                    @click="mutate('create', { ids: picks })"
+                  >
+                    创建房间
+                  </button>
+                </div>
+              </article>
+              <article>
+                <h3>加入朋友的房间</h3>
+                <form
+                  @submit.prevent="
+                    mutate('join', { code: code.trim().toUpperCase() })
+                  "
+                >
+                  <input
+                    placeholder="8 位房间号"
+                    maxlength="8"
+                    required
+                    v-model="code"
+                  />
+                  <button class="dark">加入</button>
+                </form>
+                <p v-if="demo">
+                  用另一个浏览器窗口打开相同网址，切换到小郭后输入房间号。
+                </p>
+              </article>
+            </div>
+          </details>
+          <article v-for="r in rooms" :key="r.code" class="party">
+            <div class="row">
+              <h3>房间 {{ r.code }}</h3>
+              <small>{{ phases[r.phase] }}</small>
+            </div>
+            <p v-if="r.phase !== 'voting'">
+              <span v-for="m in r.members" :key="m.name"
+                >{{ m.name }}
+                {{
+                  r.phase === "voting" ? (m.voted ? "已投" : "待投") : ""
+                }}　　
+              </span>
+            </p>
+            <div v-if="r.phase === 'ready'">
+              <p>{{ r.ids.map((i) => shop(i).name).join(" · ") }}</p>
+              <button
+                v-if="me.uid === r.host"
+                class="primary"
+                @click="mutate('start', { code: r.code })"
               >
-                <input
-                  placeholder="8 位房间号"
-                  maxlength="8"
-                  required
-                  v-model="code"
-                />
-                <button class="dark">加入</button>
-              </form>
-              <p v-if="demo">
-                用另一个浏览器窗口打开相同网址，切换到小郭后输入房间号。
-              </p>
+                开始投票</button
+              ><span v-else>等待房主开始</span>
+            </div>
+            <RoomDeck
+              v-if="['voting', 'done'].includes(r.phase)"
+              :room="r"
+              :host="me.uid === r.host"
+              :shop="shop"
+              :media="media"
+              :frame="frame"
+              :busy="busy"
+              @detail="detail = $event"
+              @vote="mutate('vote', $event)"
+              @finish="mutate('finish', { code: r.code })"
+            />
+            <button
+              v-if="!r.done && me.uid === r.host"
+              @click="removeRoom(r.code)"
+            >
+              取消房间
+            </button>
+            <div v-if="r.phase === 'legacy'">
+              {{ (r.wins || []).map((i) => shop(i).name).join("、") }}
+            </div>
+          </article>
+        </section>
+        <section v-if="page === 'diary'">
+          <div class="row">
+            <h1>美食足迹</h1>
+            <button class="primary" @click="record()">＋ 记一餐</button>
+          </div>
+          <p>
+            共 {{ meals.length }} 次用餐，合计 ¥{{
+              spent
+            }}。投票不会自动生成消费。
+          </p>
+          <article v-for="m in meals" :key="m.id">
+            <div class="row">
+              <h3>{{ shop(m.shop_id).name }}</h3>
+              <b>¥{{ m.paid }}</b>
+            </div>
+            <small
+              >{{ String(m.day).slice(0, 10) }}　口味 {{ m.taste }}　性价比
+              {{ m.value_score }}　服务 {{ m.service }}</small
+            >
+            <p>仅自己可见 · {{ m.note || "未写备注" }}</p>
+            <p v-if="m.published" class="review-note">
+              {{
+                { pending: "等待审核", approved: "已公开", rejected: "已退回" }[
+                  m.reviewState
+                ]
+              }}
+              · {{ m.published }}
+            </p>
+            <p v-if="m.reason">退回原因 · {{ m.reason }}</p>
+            <button
+              v-if="m.published"
+              @click="mutate('withdraw', { id: m.id })"
+            >
+              撤回短评
+            </button>
+            <form
+              v-if="!m.published || m.reviewState === 'rejected'"
+              @submit.prevent="
+                mutate('publish', { id: m.id, body: drafts[m.id] })
+              "
+            >
+              <input
+                required
+                maxlength="240"
+                placeholder="另写公开短评"
+                v-model="drafts[m.id]"
+              /><button>
+                {{ m.reviewState === "rejected" ? "重新送审" : "提交短评审核" }}
+              </button>
+              <p>通过后公开短评和评分，私人备注不公开。</p>
+            </form>
+            <button @click="remove('forget', m.id)">删除记录</button>
+          </article>
+          <article v-if="!meals.length">
+            还没记过用餐。吃完后，记录这次实际花费和感受吧。
+          </article>
+        </section>
+        <section v-if="page === 'stats'">
+          <h1>我的食报</h1>
+          <p>只统计自己记录的消费，不使用平台参考人均。</p>
+          <form class="actions" @submit.prevent="report">
+            <input type="date" aria-label="开始日期" v-model="since" />至<input
+              type="date"
+              aria-label="结束日期"
+              v-model="until"
+            /><button class="dark">更新食报</button>
+          </form>
+          <div class="grid">
+            <article v-for="(v, k) in metrics" :key="k">
+              <small>{{ k }}</small>
+              <h2>{{ v }}</h2>
             </article>
           </div>
-        </details>
-        <article v-for="r in rooms" :key="r.code" class="party">
-          <div class="row">
-            <h3>房间 {{ r.code }}</h3>
-            <small>{{ phases[r.phase] }}</small>
-          </div>
-          <p v-if="r.phase !== 'voting'">
-            <span v-for="m in r.members" :key="m.name"
-              >{{ m.name }}
-              {{ r.phase === "voting" ? (m.voted ? "已投" : "待投") : "" }}　　
-            </span>
-          </p>
-          <div v-if="r.phase === 'ready'">
-            <p>{{ r.ids.map((i) => shop(i).name).join(" · ") }}</p>
-            <button
-              v-if="me.uid === r.host"
-              class="primary"
-              @click="mutate('start', { code: r.code })"
-            >
-              开始投票</button
-            ><span v-else>等待房主开始</span>
-          </div>
-          <RoomDeck
-            v-if="['voting', 'done'].includes(r.phase)"
-            :room="r"
-            :host="me.uid === r.host"
-            :shop="shop"
-            :media="media"
-            :frame="frame"
-            :busy="busy"
-            @detail="detail = $event"
-            @vote="mutate('vote', $event)"
-            @finish="mutate('finish', { code: r.code })"
-          />
-          <button
-            v-if="!r.done && me.uid === r.host"
-            @click="removeRoom(r.code)"
-          >
-            取消房间
-          </button>
-          <div v-if="r.phase === 'legacy'">
-            {{ (r.wins || []).map((i) => shop(i).name).join("、") }}
-          </div>
-        </article>
-      </section>
-      <section v-if="page === 'diary'">
-        <div class="row">
-          <h1>美食足迹</h1>
-          <button class="primary" @click="record()">＋ 记一餐</button>
-        </div>
-        <p>
-          共 {{ meals.length }} 次用餐，合计 ¥{{
-            spent
-          }}。投票不会自动生成消费。
-        </p>
-        <article v-for="m in meals" :key="m.id">
-          <div class="row">
-            <h3>{{ shop(m.shop_id).name }}</h3>
-            <b>¥{{ m.paid }}</b>
-          </div>
-          <small
-            >{{ String(m.day).slice(0, 10) }}　口味 {{ m.taste }}　性价比
-            {{ m.value_score }}　服务 {{ m.service }}</small
-          >
-          <p>仅自己可见 · {{ m.note || "未写备注" }}</p>
-          <p v-if="m.published" class="review-note">
-            {{
-              { pending: "等待审核", approved: "已公开", rejected: "已退回" }[
-                m.reviewState
-              ]
-            }}
-            · {{ m.published }}
-          </p>
-          <p v-if="m.reason">退回原因 · {{ m.reason }}</p>
-          <button v-if="m.published" @click="mutate('withdraw', { id: m.id })">
-            撤回短评
-          </button>
-          <form
-            v-if="!m.published || m.reviewState === 'rejected'"
-            @submit.prevent="
-              mutate('publish', { id: m.id, body: drafts[m.id] })
-            "
-          >
-            <input
-              required
-              maxlength="240"
-              placeholder="另写公开短评"
-              v-model="drafts[m.id]"
-            /><button>
-              {{ m.reviewState === "rejected" ? "重新送审" : "提交短评审核" }}
-            </button>
-            <p>通过后公开短评和评分，私人备注不公开。</p>
-          </form>
-          <button @click="remove('forget', m.id)">删除记录</button>
-        </article>
-        <article v-if="!meals.length">
-          还没记过用餐。吃完后，记录这次实际花费和感受吧。
-        </article>
-      </section>
-      <section v-if="page === 'stats'">
-        <h1>我的食报</h1>
-        <p>只统计自己记录的消费，不使用平台参考人均。</p>
-        <form class="actions" @submit.prevent="report">
-          <input type="date" aria-label="开始日期" v-model="since" />至<input
-            type="date"
-            aria-label="结束日期"
-            v-model="until"
-          /><button class="dark">更新食报</button>
-        </form>
-        <div class="grid">
-          <article v-for="(v, k) in metrics" :key="k">
-            <small>{{ k }}</small>
-            <h2>{{ v }}</h2>
+          <article>
+            <h3>我的用餐偏好 · 按次数</h3>
+            <p v-if="!bars.length">记下一餐后，这里会展示你常吃的类别。</p>
+            <div class="chart" v-for="v in bars" :key="v[0]">
+              {{ v[0]
+              }}<i :style="{ width: (100 * v[1]) / bars[0][1] + '%' }"></i
+              >{{ v[1] }}
+            </div>
           </article>
-        </div>
-        <article>
-          <h3>我的用餐偏好 · 按次数</h3>
-          <p v-if="!bars.length">记下一餐后，这里会展示你常吃的类别。</p>
-          <div class="chart" v-for="v in bars" :key="v[0]">
-            {{ v[0] }}<i :style="{ width: (100 * v[1]) / bars[0][1] + '%' }"></i
-            >{{ v[1] }}
-          </div>
-        </article>
-        <article>
-          <h3>每月实际花费</h3>
-          <p v-if="!stats.n">所选时段没有记录</p>
-          <div class="chart" v-for="v in stats.trend" :key="v[0]">
-            {{ v[0]
-            }}<i :style="{ width: (100 * v[1]) / stats.total + '%' }"></i>¥{{
-              v[1]
-            }}
-          </div>
-        </article>
-        <article>
-          <h3>校区周边参考人均分布</h3>
-          <div class="chart" v-for="v in costs" :key="v[0]">
-            {{ v[0]
-            }}<i :style="{ width: (100 * v[1]) / shops.length + '%' }"></i
-            >{{ v[1] }} 家
-          </div>
-        </article>
-      </section>
+          <article>
+            <h3>每月实际花费</h3>
+            <p v-if="!stats.n">所选时段没有记录</p>
+            <div class="chart" v-for="v in stats.trend" :key="v[0]">
+              {{ v[0]
+              }}<i :style="{ width: (100 * v[1]) / stats.total + '%' }"></i>¥{{
+                v[1]
+              }}
+            </div>
+          </article>
+          <article>
+            <h3>校区周边参考人均分布</h3>
+            <div class="chart" v-for="v in costs" :key="v[0]">
+              {{ v[0]
+              }}<i :style="{ width: (100 * v[1]) / shops.length + '%' }"></i
+              >{{ v[1] }} 家
+            </div>
+          </article>
+        </section>
+      </template>
       <ManageFood
         v-if="me.store || (page === 'manage' && me.manager)"
         :owner="me.store"
@@ -526,6 +563,7 @@
               {{ v.service }}</small
             >
             <p>{{ v.note }}</p>
+            <p v-if="v.reply"><b>商家回复</b>　{{ v.reply }}</p>
           </div>
         </div>
         <form v-if="form" @submit.prevent="mutate('meal', form)">
@@ -583,6 +621,7 @@
   </div>
 </template>
 <script>
+import Admission from "./Admission.vue";
 import ManageFood from "./ManageFood.vue";
 import RoomDeck from "./RoomDeck.vue";
 import { api } from "../services/food";
@@ -600,7 +639,7 @@ async function send(b) {
   return data;
 }
 export default {
-  components: { KPicker, RoomDeck, ManageFood },
+  components: { KPicker, RoomDeck, ManageFood, Admission },
   provide() {
     return {
       [Symbol.for("KRequest")]: {
@@ -664,6 +703,12 @@ export default {
       rev: 0,
       demo: localDemo,
       page: this.initial,
+      personal: {
+        stars: "我的收藏",
+        diary: "用餐与评价",
+        stats: "个人食报",
+        apply: "商家入驻",
+      },
       me: {},
       shops: [],
       rooms: [],
@@ -703,14 +748,8 @@ export default {
     },
     tabs() {
       if (this.me.store) return { manage: "我的门店" };
-      return {
-        explore: "找店",
-        room: "一起吃",
-        stars: "收藏",
-        diary: "足迹",
-        stats: "食报",
-        ...(this.me.manager ? { manage: "管理" } : {}),
-      };
+      if (this.me.manager) return { manage: "平台管理" };
+      return { explore: "发现美食", room: "一起吃", mine: "我的" };
     },
     kinds() {
       return [...new Set(this.shops.map((x) => x.kind))].sort((a, b) =>
@@ -815,6 +854,7 @@ export default {
       this.detail = s.id;
     },
     go(k) {
+      if (this.me.store || this.me.manager) k = "manage";
       if (this.demo) location.hash = k;
       else this.$router.push("/jiashi/" + k);
     },
@@ -834,7 +874,14 @@ export default {
         const r = await send({ op: "read" });
         if (v === this.rev) {
           Object.assign(this, r);
-          if (r.me.store) this.page = "manage";
+          if (r.me.store || r.me.manager) this.page = "manage";
+          else if (
+            ![
+              ...Object.keys(this.tabs),
+              ...Object.keys(this.personal),
+            ].includes(this.page)
+          )
+            this.page = "explore";
           if (this.page === "stats") await this.report();
           this.picks = this.picks.filter((i) =>
             this.shops.some((s) => s.id === i),
@@ -1608,6 +1655,36 @@ export default {
   padding: 12px;
   border-radius: 10px;
 }
+.eat .profile {
+  max-width: 740px;
+  margin: 40px auto;
+}
+.eat .profile button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+  padding: 22px;
+  background: white;
+  border: 1px solid #e8e2d7;
+  border-radius: 16px;
+}
+.eat .profile button:hover {
+  border-color: var(--orange);
+}
+.eat .profile span {
+  color: #72685c;
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .eat .profile h1 {
+    font-size: 23px;
+  }
+  .eat .profile button {
+    padding: 16px 12px;
+  }
+}
 </style>
 
 <style>
@@ -1625,5 +1702,35 @@ export default {
   aspect-ratio: 2.6;
   object-fit: cover;
   border-radius: 12px;
+}
+.eat .profile {
+  max-width: 740px;
+  margin: 40px auto;
+}
+.eat .profile button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0;
+  padding: 22px;
+  background: white;
+  border: 1px solid #e8e2d7;
+  border-radius: 16px;
+}
+.eat .profile button:hover {
+  border-color: var(--orange);
+}
+.eat .profile span {
+  color: #72685c;
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .eat .profile h1 {
+    font-size: 23px;
+  }
+  .eat .profile button {
+    padding: 16px 12px;
+  }
 }
 </style>
