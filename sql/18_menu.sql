@@ -4,8 +4,11 @@ begin;
 update jiashi.dish d
 set unit_price=v.price, unit=v.unit, revision=d.revision+1,
     name=case when v.dish='辣鸡爪1' then '辣鸡爪' else v.dish end,
-    origin='点评菜单参考价 · 2026-12 查阅'
+    origin=case when s.id=2 then '点评历史菜单 · 2023-12' else '点评菜单参考价 · 2026-12 查阅' end
 from jiashi.shop s, (values
+ -- https://www.dianping.com/photos/4495204077/type 牛羊双拼及精品肥牛中份，取非会员价。
+ (2,'G2zcBykmPrnoTgW5','牛羊肉双拼',49,'份'),
+ (2,'G2zcBykmPrnoTgW5','精品肥牛（中份）',52,'份'),
  (4,'lad8sIgUot2FNpQK','小炒黄牛肉',69,'份'),
  (4,'lad8sIgUot2FNpQK','刀板香老豆腐',32,'份'),
  (7,'H4jCwS7yVEUH8OzZ','香辣兰花干',4,'份'),

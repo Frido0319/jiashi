@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 try {
   const db=await connect()
   await db.exec(sql("18_menu"))
-  assert.equal((await action(db,"admin",{op:"overview"})).priced,9)
+  assert.equal((await action(db,"admin",{op:"overview"})).priced,11)
   assert.equal((await db.query("select unit from jiashi.dish where shop_id=8 and unit_price=38")).rows[0].unit,"斤")
   for (const file of ['07_regression','09_access','13_store_test','15_admission_test','17_room_test']) {
     await db.exec(sql(file))
