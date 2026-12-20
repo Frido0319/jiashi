@@ -2,10 +2,12 @@ import { connect, sql, action } from './database.mjs'
 import assert from 'node:assert/strict'
 try {
   const db=await connect()
-  for (const file of ['07_regression','09_access','13_store_test','15_admission_test']) {
+  for (const file of ['07_regression','09_access','13_store_test','15_admission_test','17_room_test']) {
     await db.exec(sql(file))
     console.log(file, 'PASS')
   }
+  for (const budget of [0,-1,0.001,1000000,'NaN']) await assert.rejects(action(db,'demo_zhang',{op:'create',ids:[1,2],budget}),/人均预算/)
+  assert.equal((await action(db,'demo_zhang',{op:'rooms'})).rooms.length,0)
   const read=await action(db,'demo_zhang',{op:'read'})
   assert.equal(read.shops.length,10)
   assert.equal(read.shops.flatMap(s=>s.dishes).length,30)

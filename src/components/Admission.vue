@@ -129,14 +129,7 @@ function photo(e) {
         {{ text }} · {{ items.filter((a) => a.state === k).length }}
       </button>
     </div>
-    <article
-      v-if="
-        ready &&
-        !admin &&
-        !pending &&
-        (owner || !items.some((a) => a.state === 'approved'))
-      "
-    >
+    <article v-if="ready && !admin && !pending">
       <form @submit.prevent="submit">
         <template v-if="!owner">
           <div class="actions">
@@ -302,7 +295,7 @@ function photo(e) {
           !pending &&
           a === items[0] &&
           a.state !== 'approved' &&
-          (!owner || a.mode === 'change')
+          (owner ? a.mode === 'change' : a.mode !== 'change')
         "
         @click="retry(a)"
       >
