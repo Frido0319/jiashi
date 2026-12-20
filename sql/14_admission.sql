@@ -110,6 +110,7 @@ begin
  if outcome='approved' then
   perform 1 from person where uid=r.applicant and manager is false for update;
   if not found then raise exception '申请人身份已变化';end if;
+  if r.mode<>'change' and exists(select 1 from member join room using(code) where uid=r.applicant and phase in ('ready','voting')) then raise exception '请申请人先完成进行中的选餐';end if;
   if r.mode<>'new' then
    select identity_fields(s) into current_data from shop s where id=i and listed is true for update;
    if not found or current_data is distinct from r.original then raise exception '门店信息已变化，请驳回后重新申请';end if;
@@ -148,12 +149,12 @@ begin
  if i is null or i is distinct from (b->>'id')::int or not exists(select 1 from shop where id=i and listed is true)
  then raise exception '只允许管理已绑定的门店';end if;
  if b->>'op'='storeSave' then
-  if coalesce(length(title),0) not between 1 and 100 or coalesce(length(ad),0) not between 1 and 160
-     or coalesce(length(hours_text),0) not between 1 and 100 then raise exception '请填写店名、详细地址和营业时间';end if;
+  if coalesce(length(title),0) not between 1 and 100
+     or coalesce(length(hours_text),0) not between 1 and 100 then raise exception '请填写店名和营业时间';end if;
   cost:=nullif(b->>'price','')::numeric;
   if cost is not null and (cost<=0 or cost>999999.99 or cost<>round(cost,2) or cost::text='NaN') then raise exception '人均须为正数，最多两位小数';end if;
   if exists(select 1 from shop where name=title and id<>i) then raise exception '店名已存在';end if;
-  if not exists(select 1 from shop where id=i and name=title and addr is not distinct from ad) then raise exception '店名及地址请提交变更申请';end if;
+  if not exists(select 1 from shop where id=i and trim(name)=title and trim(addr) is not distinct from ad) then raise exception '店名及地址请提交变更申请';end if;
   update shop set hours=hours_text,price=cost where id=i;
   if b ? 'cover' then update shop set cover=nullif(b->>'cover','') where id=i;end if;
  end if;
@@ -207,8 +208,8 @@ begin
   'meals',array(select to_jsonb(m)||jsonb_build_object('published',(select body from review where meal_id=m.id),'reviewState',(select state from review where meal_id=m.id),'reason',(select reason from review where meal_id=m.id)) from meal m where uid=u order by day desc,id desc),
   'rooms',jiashi.room_list(u));
  end if;
- if who.manager and op in ('meal','star','publish','withdraw','create','join','start','vote','finish','report') then raise exception '管理员不可参与学生业务';end if;
- if op in ('meal','star','publish','withdraw','create','join','start','vote','finish') then
+ if who.manager and op in ('meal','forget','cancel','star','publish','withdraw','create','join','start','vote','finish','report') then raise exception '管理员不可参与学生业务';end if;
+ if op in ('meal','forget','cancel','star','publish','withdraw','create','join','start','vote','finish') then
   perform 1 from person where uid=u for update;
  end if;
  return act_v1(u,b);

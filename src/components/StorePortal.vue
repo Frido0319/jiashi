@@ -1,7 +1,8 @@
 <script setup>
+import Admission from "./Admission.vue";
 import { ref, onMounted } from "vue";
 import { compress } from "./compress";
-const props = defineProps(["shop", "send", "refresh"]);
+const props = defineProps(["allShops", "shop", "send", "refresh"]);
 const emit = defineEmits(["menu", "tell", "detail"]);
 const form = ref({ ...props.shop }),
   stats = ref({}),
@@ -19,6 +20,23 @@ async function load() {
     reviews.value = r.items;
   } catch (e) {
     error.value = e.message;
+  }
+}
+const section = ref("经营概览"),
+  drafts = ref({});
+async function reply(r) {
+  try {
+    await props.send({
+      op: "reply",
+      id: r.id,
+      version: r.version,
+      body: drafts.value[r.id],
+    });
+    drafts.value[r.id] = "";
+    emit("tell", "回复已送审");
+    await load();
+  } catch (e) {
+    emit("tell", e.message);
   }
 }
 onMounted(load);
@@ -61,21 +79,27 @@ async function save() {
 </script>
 <template>
   <div class="store-portal">
+    <p v-if="error" role="alert">{{ error }}</p>
     <small>商家中心　/　{{ shop.area }} · {{ shop.kind }}</small>
     <h1>{{ shop.name }}</h1>
-    <div class="sp-columns">
+    <div class="ja-tabs">
+      <button
+        v-for="t in ['经营概览', '店铺管理', '菜品管理', '顾客评价']"
+        :key="t"
+        :class="{ dark: section === t }"
+        @click="section = t"
+      >
+        {{ t }}
+      </button>
+    </div>
+    <div class="sp-columns" v-if="section === '店铺管理'">
       <article>
         <div class="row">
           <h2>店铺资料</h2>
           <button @click="emit('detail')">查看门店 ↗</button>
         </div>
         <form @submit.prevent="save">
-          <label
-            >店名<input required maxlength="100" v-model.trim="form.name"
-          /></label>
-          <label
-            >详细地址<input required maxlength="160" v-model.trim="form.addr"
-          /></label>
+          <p>{{ shop.addr || "详细地址待补充，请提交门店资料变更" }}</p>
           <label
             >营业时间<input
               required
@@ -106,62 +130,110 @@ async function save() {
               alt="门店照片预览"
             /><button type="button" @click="form.cover = null">移除照片</button>
           </div>
-          <p v-if="error" role="alert">{{ error }}</p>
+
           <button class="primary" :disabled="busy">
             {{ busy ? "处理中…" : "保存资料" }}
           </button>
         </form>
       </article>
-      <div>
-        <article>
-          <div class="row">
-            <h2>顾客评分</h2>
-            <button @click="load">刷新评分</button>
-          </div>
-          <strong class="sp-score">{{ stats.score ?? "—" }}</strong> / 5　{{
-            stats.count ?? 0
-          }}
-          条公开短评
-          <div
-            class="sp-line"
-            v-for="(title, key) in {
-              taste: '口味',
-              value: '性价比',
-              service: '服务',
-            }"
-            :key="key"
-          >
-            {{ title }}<meter :value="stats[key] || 0" min="0" max="5" /><b>{{
-              stats[key] ?? "—"
-            }}</b>
-          </div>
-          <p v-if="!stats.count">暂无已通过审核的短评</p>
-          <div class="sp-notes">
-            <p v-for="(r, i) in reviews" :key="i">{{ r.note }}</p>
-          </div>
-        </article>
-        <article>
-          <div class="row">
-            <h2>本店推荐菜</h2>
-            <button class="dark" @click="emit('menu', shop)">管理菜品</button>
-          </div>
-          <p v-for="(d, i) in shop.dishes" :key="d">{{ i + 1 }}　{{ d }}</p>
-          <small>最多三道，可维护价格、单位和照片。</small>
-        </article>
-      </div>
+      <Admission
+        :owner="shop.id"
+        :shops="allShops"
+        :send="send"
+        :refresh="refresh"
+      />
+    </div>
+    <div v-else>
+      <article v-if="section === '经营概览'">
+        <p>
+          收藏人数　<b>{{ stats.favorites ?? 0 }}</b
+          >　　　 选餐喜欢次数　<b>{{ stats.likes ?? 0 }}</b>
+        </p>
+        <div class="row">
+          <h2>顾客评分</h2>
+          <button @click="load">刷新评分</button>
+        </div>
+        <strong class="sp-score">{{ stats.score ?? "—" }}</strong> / 5　{{
+          stats.count ?? 0
+        }}
+        条公开短评
+        <div
+          class="sp-line"
+          v-for="(title, key) in {
+            taste: '口味',
+            value: '性价比',
+            service: '服务',
+          }"
+          :key="key"
+        >
+          {{ title }}<meter :value="stats[key] || 0" min="0" max="5" /><b>{{
+            stats[key] ?? "—"
+          }}</b>
+        </div>
+        <p v-if="!stats.count">暂无已通过审核的短评</p>
+      </article>
+      <article v-else-if="section === '顾客评价'">
+        <button @click="load">刷新评价</button>
+        <p v-if="!reviews.length">还没有公开评价</p>
+        <div v-for="r in reviews" :key="r.id" class="comment">
+          <b>口味 {{ r.taste }}　服务 {{ r.service }}　性价比 {{ r.value }}</b>
+          <p>{{ r.note }}</p>
+          <p v-if="r.reply">
+            {{
+              { approved: "已公开", pending: "待审核", rejected: "已驳回" }[
+                r.replyState
+              ]
+            }}
+            · {{ r.reply }}
+          </p>
+          <form @submit.prevent="reply(r)">
+            <input
+              required
+              maxlength="240"
+              placeholder="回复这条评价"
+              v-model.trim="drafts[r.id]"
+            /><button class="primary">提交回复</button>
+          </form>
+        </div>
+      </article>
+      <article v-else>
+        <div class="row">
+          <h2>本店推荐菜</h2>
+          <button class="dark" @click="emit('menu', shop)">管理菜品</button>
+        </div>
+        <p v-for="(d, i) in shop.dishes" :key="d">{{ i + 1 }}　{{ d }}</p>
+        <small>最多三道，可维护价格、单位和照片。</small>
+      </article>
     </div>
   </div>
 </template>
 <style scoped>
+.comment {
+  border-top: 1px solid #eee;
+  padding: 18px 0;
+}
+.comment input {
+  width: min(95%, 460px);
+  box-sizing: border-box;
+}
+.store-portal article {
+  max-width: 760px;
+  margin: 16px auto;
+}
+
 .store-portal {
   overflow-wrap: anywhere;
 }
 .sp-columns {
   display: grid;
-  grid-template-columns: 1.14fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
   gap: 22px;
 }
-.sp-columns > * {
+.store-portal .sp-columns > * {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 16px 0;
   min-width: 0;
 }
 .sp-columns article {

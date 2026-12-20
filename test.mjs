@@ -21,6 +21,12 @@ try {
   await assert.rejects(apply('admin'),/管理员/)
   await assert.rejects(apply('demo_li',{target:2}),/不可认领/)
   await assert.rejects(apply('demo_li',{phone:'123'}),/手机号/)
+  const missing=read.shops.find(s=>s.addr==null)
+  if(missing){
+    await apply('demo_zhang',{target:missing.id}).then(x=>decide('admin',x.id))
+    await action(db,'demo_zhang',{op:'storeSave',id:missing.id,name:missing.name,addr:null,hours:'10:00-22:00',price:35})
+    await assert.rejects(action(db,'demo_zhang',{op:'storeSave',id:missing.id,name:missing.name,addr:'新地址',hours:'10:00-22:00'}),/变更申请/)
+  }
   const first=await apply('demo_apply')
   const second=await apply('demo_li')
   await assert.rejects(apply('demo_li'),/待审核/)
@@ -32,7 +38,7 @@ try {
   await assert.rejects(decide('admin',second.id),/已绑定/)
   await assert.rejects(action(db,'demo_apply',{op:'star',id:1}),/商家只能/)
   assert.equal((await action(db,'demo_li',{op:'applications'})).items[0].state,'pending')
-  assert.equal((await db.query('select count(*)::int n from jiashi.audit_log')).rows[0].n,3)
+  assert.equal((await db.query('select count(*)::int n from jiashi.audit_log where application_id in ($1,$2)',[first.id,second.id])).rows[0].n,3)
   console.log('Admission isolation, stale decisions, duplicate claims PASS')
   await db.close()
   console.log('10 shops / 30 dishes / 9 categories PASS')
