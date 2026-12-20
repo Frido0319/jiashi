@@ -1,2 +1,4 @@
 Flask==3.1.2
 requests==2.32.5
+cheroot==11.1.2
+cryptography==51.0.1
