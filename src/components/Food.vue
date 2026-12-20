@@ -1,9 +1,12 @@
 <template>
   <div class="eat">
-    <header>
+    <header :inert="!!(detail || edit || form)">
       <div class="bar">
         <a class="brand" @click="go('explore')"><span>食</span>嘉食记</a>
-        <nav>
+        <span class="role-name" v-if="me.store || me.manager">{{
+          me.store ? "商家中心" : "平台管理"
+        }}</span>
+        <nav v-else>
           <button
             v-for="(label, key) in tabs"
             :key="key"
@@ -27,10 +30,10 @@
         ><b v-else>{{ me.label }}</b>
       </div>
     </header>
-    <main>
-      <div v-if="msg" role="status" class="toast" @click="msg = ''">
-        {{ msg }}
-      </div>
+    <div v-if="msg" role="status" class="toast" @click="msg = ''">
+      {{ msg }}
+    </div>
+    <main :inert="!!(detail || edit || form)">
       <template v-if="me.uid && !me.manager && !me.store">
         <section v-if="page === 'mine'" class="profile">
           <small>嘉食记　/　个人中心</small>
@@ -108,7 +111,7 @@
             <small>{{ visible.length }} 家</small>
           </h2>
           <form class="filters" @submit.prevent="search">
-            <input placeholder="搜索店名或菜品" v-model="q" />
+            <input type="search" placeholder="搜索店名或菜品" v-model="q" />
             <div class="kp">
               <k-picker
                 :key="pickerRev"
@@ -117,46 +120,54 @@
                 :request-option="pickerOptions"
               />
             </div>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              placeholder="最低人均"
-              v-model="lo"
-            /><input
-              type="number"
-              min="0"
-              step="any"
-              placeholder="最高人均"
-              v-model="hi"
-            />
-            <button class="dark">查询</button
-            ><button type="button" @click="reset">重置</button>
-          </form>
-          <div class="row">
             <button
-              :class="{ selected: recent }"
-              @click="
-                recent = !recent;
-                search();
-              "
+              type="button"
+              :aria-expanded="more"
+              :class="{ selected: more || advanced }"
+              @click="more = !more"
             >
-              近 7 天没吃过 {{ recent ? "✓" : "＋" }}</button
-            ><small>当前候选 {{ visible.length }} 家</small>
-          </div>
-          <div class="chips">
-            <button
-              v-for="z in zones"
-              :key="z"
-              :class="{ on: area === z }"
-              @click="
-                area = z;
-                limit = 12;
-              "
-            >
-              {{ z }}
+              筛选 {{ advanced || "" }} {{ more ? "−" : "＋" }}
             </button>
-          </div>
+            <button type="button" v-if="q || kind || advanced" @click="reset">
+              重置
+            </button>
+            <div v-show="more" class="extras">
+              <span>人均</span
+              ><input
+                type="number"
+                min="0"
+                step="any"
+                placeholder="最低人均"
+                v-model="lo"
+              />—<input
+                type="number"
+                min="0"
+                step="any"
+                placeholder="最高人均"
+                v-model="hi"
+              />
+              <button
+                type="button"
+                :aria-pressed="recent"
+                :class="{ selected: recent }"
+                @click="
+                  recent = !recent;
+                  search();
+                "
+              >
+                近 7 天没吃过 {{ recent ? "✓" : "" }}
+              </button>
+              <select
+                v-if="zones.length > 2"
+                v-model="area"
+                aria-label="选择商圈"
+              >
+                <option v-for="z in zones" :key="z" :value="z">
+                  {{ z === "全部" ? "全部商圈" : z }}
+                </option>
+              </select>
+            </div>
+          </form>
           <div class="grid">
             <article v-for="s in visible.slice(0, limit)" :key="s.id">
               <button
@@ -231,7 +242,24 @@
             </article>
           </div>
           <p v-if="!visible.length">
-            暂时没有匹配的店铺。试试放宽条件，或去找店页收藏餐厅。
+            {{
+              page === "stars" && !shops.some((s) => s.fav)
+                ? "还没有收藏，点击餐厅右上角的爱心即可收藏。"
+                : "没有符合条件的餐厅，试试其他关键词或价格范围。"
+            }}
+            <button
+              @click="
+                page === 'stars' && !shops.some((s) => s.fav)
+                  ? go('explore')
+                  : reset()
+              "
+            >
+              {{
+                page === "stars" && !shops.some((s) => s.fav)
+                  ? "去发现美食"
+                  : "清空条件"
+              }}
+            </button>
           </p>
           <button v-if="visible.length > limit" @click="limit += 12">
             再看 12 家 ↓
@@ -254,7 +282,7 @@
             <div class="split">
               <article>
                 <h3>创建房间</h3>
-                <p>在找店页挑选 2 至 8 家餐厅。</p>
+                <p>在发现美食页挑选 2 至 8 家餐厅。</p>
                 <button v-for="i in picks" :key="i" @click="toggle(i)">
                   {{ shop(i).name }} ×
                 </button>
@@ -441,6 +469,8 @@
       <ManageFood
         v-if="me.store || (page === 'manage' && me.manager)"
         :owner="me.store"
+        :media="media"
+        :frame="frame"
         @detail="detail = $event"
         :shops="shops"
         :send="requestFood"
@@ -450,14 +480,19 @@
         @tell="tell"
       />
       <p v-else-if="page === 'manage' && me.uid">
-        仅管理员可访问。请返回找店。
+        仅管理员可访问。请返回发现美食。
       </p>
       <p class="foot">
         同济嘉定生活圈　 /　 2026 年 12 月采集　 /　 价格和营业提示仅供参考
       </p>
     </main>
     <div v-if="detail || edit || form" class="shade" @click.self="close">
-      <article class="modal" :class="{ dishmodal: detail }">
+      <article
+        role="dialog"
+        aria-modal="true"
+        class="modal"
+        :class="{ dishmodal: detail }"
+      >
         <button class="exit" @click="close">关闭 ×</button>
         <div v-if="detail">
           <div class="dishhead">
@@ -655,6 +690,10 @@ export default {
     };
   },
   watch: {
+    q: "scheduleSearch",
+    kind: "scheduleSearch",
+    lo: "scheduleSearch",
+    hi: "scheduleSearch",
     async detail(id) {
       if (!id) this.chosen = 0;
       this.reviews = [];
@@ -686,6 +725,8 @@ export default {
         params: [],
       },
       pickerRev: 0,
+      more: false,
+      searchRev: 0,
 
       phases: {
         ready: "组队中",
@@ -750,6 +791,13 @@ export default {
       if (this.me.store) return { manage: "我的门店" };
       if (this.me.manager) return { manage: "平台管理" };
       return { explore: "发现美食", room: "一起吃", mine: "我的" };
+    },
+    advanced() {
+      return (
+        Number(this.recent) +
+        Number(this.lo !== "" || this.hi !== "") +
+        Number(this.area !== "全部")
+      );
     },
     kinds() {
       return [...new Set(this.shops.map((x) => x.kind))].sort((a, b) =>
@@ -823,6 +871,7 @@ export default {
   },
   beforeUnmount() {
     clearInterval(this.timer);
+    clearTimeout(this.searchTimer);
   },
   methods: {
     requestFood(data) {
@@ -860,7 +909,7 @@ export default {
     },
     switchUser(x) {
       sessionStorage.actor = x;
-      location.replace(location.pathname);
+      history.replaceState(null, "", location.pathname);
       location.reload();
     },
     tell(m) {
@@ -891,11 +940,28 @@ export default {
         this.tell(e.message);
       }
     },
+    scheduleSearch() {
+      this.searchRev++;
+      clearTimeout(this.searchTimer);
+      if (
+        !this.q &&
+        !this.kind &&
+        !this.recent &&
+        this.lo === "" &&
+        this.hi === ""
+      ) {
+        this.ids = null;
+        return;
+      }
+      this.searchTimer = setTimeout(() => this.search(), 250);
+    },
     async search() {
+      clearTimeout(this.searchTimer);
+      const rev = ++this.searchRev;
       if (this.lo !== "" && this.hi !== "" && +this.lo > +this.hi)
         return this.tell("最低人均不能超过最高人均");
       try {
-        this.ids = (
+        const ids = (
           await send({
             op: "search",
             recent: this.recent,
@@ -905,12 +971,18 @@ export default {
             hi: this.hi === "" ? null : +this.hi,
           })
         ).ids;
+        if (rev !== this.searchRev) return;
+        this.ids = ids;
         this.limit = 12;
       } catch (e) {
         this.tell(e.message);
       }
     },
     reset() {
+      this.searchRev++;
+      clearTimeout(this.searchTimer);
+      this.more = false;
+      this.pickerRev++;
       this.recent = false;
       this.ids = null;
       this.limit = 12;
@@ -990,6 +1062,7 @@ export default {
         if (op === "join") this.code = "";
 
         await this.refresh();
+        if (op === "meal" && this.page !== "diary") this.go("diary");
         if (["start", "finish", "vote"].includes(op)) this.msg = "";
         else this.tell(op === "create" ? "房间号 " + r.code : "已保存");
       } catch (e) {
@@ -1002,6 +1075,43 @@ export default {
 };
 </script>
 <style>
+.eat .role-name {
+  margin-right: auto;
+  border-left: 1px solid #ddd8cc;
+  padding-left: 14px;
+  margin-left: 6px;
+  color: #606b62;
+  font-size: 14px;
+}
+.eat .filters {
+  margin-bottom: 20px;
+}
+.eat .extras {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  width: 100%;
+  padding: 12px 0 0;
+}
+@media (max-width: 620px) {
+  .eat .filters input[type="search"] {
+    flex-basis: 100%;
+  }
+  .eat .filters .kp {
+    flex: 1;
+    min-width: 110px;
+  }
+  .eat .extras input[type="number"] {
+    max-width: 32%;
+  }
+  .eat .role-name {
+    font-size: 12px;
+    padding-left: 7px;
+    margin: 0 auto 0 0;
+  }
+}
+
 .eat .foodpic {
   display: grid;
   grid-template-columns: 1.83fr 1fr;
@@ -1563,11 +1673,11 @@ export default {
   .eat .hero {
     padding: 20px 14px;
   }
-  .eat .filters input:first-child {
-    min-width: 52%;
+  .eat .filters input[type="search"] {
+    flex: 1 0 100%;
   }
-  .eat .filters select {
-    width: 42%;
+  .eat .filters .kp select {
+    width: 100%;
   }
   .eat .filters input[type="number"] {
     width: 25%;
@@ -1654,36 +1764,6 @@ export default {
   background: #faf2de;
   padding: 12px;
   border-radius: 10px;
-}
-.eat .profile {
-  max-width: 740px;
-  margin: 40px auto;
-}
-.eat .profile button {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 12px 0;
-  padding: 22px;
-  background: white;
-  border: 1px solid #e8e2d7;
-  border-radius: 16px;
-}
-.eat .profile button:hover {
-  border-color: var(--orange);
-}
-.eat .profile span {
-  color: #72685c;
-  font-size: 13px;
-}
-@media (max-width: 560px) {
-  .eat .profile h1 {
-    font-size: 23px;
-  }
-  .eat .profile button {
-    padding: 16px 12px;
-  }
 }
 </style>
 
