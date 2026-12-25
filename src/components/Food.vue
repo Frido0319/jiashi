@@ -64,7 +64,10 @@
             <div>
               <small>同济大学　 /　 嘉定校区</small>
               <h1>今天，去哪吃？</h1>
-              <p>从 {{ shops.length }} 家候选店里挑几家，和朋友一起选。</p>
+              <p>
+                和朋友匿名投票，从
+                {{ shops.length }} 家店里选出大家都想吃的那家。
+              </p>
               <button class="primary" @click="go('room')">发起选餐　↗</button>
               <button @click="randomPick">随机挑一家</button>
             </div>
@@ -231,13 +234,7 @@
                 }}
               </p>
               <div class="row">
-                <button @click="detail = s.id">查看详情</button
-                ><button
-                  :class="{ selected: picks.includes(s.id) }"
-                  @click="toggle(s.id)"
-                >
-                  {{ picks.includes(s.id) ? "✓ 已选" : "＋ 加入选餐" }}
-                </button>
+                <button @click="detail = s.id">查看详情</button>
               </div>
             </article>
           </div>
@@ -264,9 +261,6 @@
           <button v-if="visible.length > limit" @click="limit += 12">
             再看 12 家 ↓
           </button>
-          <button class="float primary" v-if="picks.length" @click="go('room')">
-            已选 {{ picks.length }} 家　去选餐 →
-          </button>
         </section>
         <section v-if="page === 'room'">
           <div class="row room-head">
@@ -290,63 +284,78 @@
               </button>
             </form>
           </div>
-          <div v-if="rooms.length" class="row room-tools">
-            <button @click="choosing = !showPicker">
-              {{ showPicker ? "收起选店" : "＋ 创建新房间" }}
+          <div class="row room-tools">
+            <button
+              class="primary"
+              :disabled="busy"
+              @click="mutate('create', {})"
+            >
+              创建房间
             </button>
-            <button @click="refresh">刷新进度</button>
+            <small>房主开始后随机出店，全员想吃就开吃。</small>
+            <button v-if="rooms.length" @click="refresh">刷新进度</button>
           </div>
-          <RoomPicker
-            v-if="showPicker"
-            :shops="shops"
-            :picks="picks"
-            :media="media"
-            :frame="frame"
-            :busy="busy"
-            @pick="setPicks"
-            @create="mutate('create', $event)"
-          />
           <article v-for="r in rooms" :key="r.code" class="party">
             <div class="row">
               <h3>房间 {{ r.code }}</h3>
               <small>{{ phases[r.phase] }} · {{ r.members.length }} 人</small>
-              <button v-if="r.phase === 'ready'" @click="copyCode(r.code)">
+              <button
+                v-if="!r.live && r.phase === 'ready'"
+                @click="copyCode(r.code)"
+              >
                 复制房间号
               </button>
             </div>
-            <p v-if="r.phase !== 'voting'">
-              <span v-for="m in r.members" :key="m.name"
-                >{{ m.name }}
-                {{
-                  r.phase === "voting" ? (m.voted ? "已投" : "待投") : ""
-                }}　　
-              </span>
-            </p>
-            <div v-if="r.phase === 'ready'">
-              <p v-if="r.budget">我的人均上限 ¥{{ r.budget }} · 投票时可调整</p>
-              <p>{{ r.ids.map((i) => shop(i).name).join(" · ") }}</p>
-              <button
-                v-if="me.uid === r.host"
-                class="primary"
-                :disabled="r.members.length < 2 || busy"
-                @click="mutate('start', { code: r.code })"
-              >
-                {{ r.members.length < 2 ? "等待朋友加入" : "开始投票" }}</button
-              ><span v-else>等待房主开始</span>
-            </div>
-            <RoomDeck
-              v-if="['voting', 'done'].includes(r.phase)"
-              :room="r"
+            <LiveRound
+              v-if="r.live"
+              :r="r"
               :host="me.uid === r.host"
               :shop="shop"
               :media="media"
               :frame="frame"
               :busy="busy"
               @detail="detail = $event"
-              @vote="mutate('vote', $event)"
-              @finish="mutate('finish', { code: r.code })"
+              @copy="copyCode"
+              @action="mutate"
             />
-            <button
+            <template v-else>
+              <p v-if="r.phase !== 'voting'">
+                <span v-for="m in r.members" :key="m.name"
+                  >{{ m.name }}
+                  {{
+                    r.phase === "voting" ? (m.voted ? "已投" : "待投") : ""
+                  }}　　
+                </span>
+              </p>
+              <div v-if="r.phase === 'ready'">
+                <p v-if="r.budget">
+                  我的人均上限 ¥{{ r.budget }} · 投票时可调整
+                </p>
+                <p>{{ r.ids.map((i) => shop(i).name).join(" · ") }}</p>
+                <button
+                  v-if="me.uid === r.host"
+                  class="primary"
+                  :disabled="r.members.length < 2 || busy"
+                  @click="mutate('start', { code: r.code })"
+                >
+                  {{
+                    r.members.length < 2 ? "等待朋友加入" : "开始投票"
+                  }}</button
+                ><span v-else>等待房主开始</span>
+              </div>
+              <RoomDeck
+                v-if="['voting', 'done'].includes(r.phase)"
+                :room="r"
+                :host="me.uid === r.host"
+                :shop="shop"
+                :media="media"
+                :frame="frame"
+                :busy="busy"
+                @detail="detail = $event"
+                @vote="mutate('vote', $event)"
+                @finish="mutate('finish', { code: r.code })"
+              /> </template
+            ><button
               v-if="!r.done && me.uid === r.host"
               @click="removeRoom(r.code)"
             >
@@ -572,9 +581,7 @@
           </div>
           <div class="actions" v-if="!me.store">
             <button class="primary" @click="record(detail)">
-              吃过了 · 记一餐</button
-            ><button @click="toggle(detail)">
-              {{ picks.includes(detail) ? "移出选餐" : "加入选餐" }}
+              吃过了 · 记一餐
             </button>
           </div>
           <h3>校园评价</h3>
@@ -651,7 +658,7 @@
 <script>
 import Admission from "./Admission.vue";
 import ManageFood from "./ManageFood.vue";
-import RoomPicker from "./RoomPicker.vue";
+import LiveRound from "./LiveRound.vue";
 import RoomDeck from "./RoomDeck.vue";
 import { api } from "../services/food";
 import KPicker from "@kesplus/design-components/lib/stories/materials/business/select/select-picker.vue.js";
@@ -668,7 +675,7 @@ async function send(b) {
   return data;
 }
 export default {
-  components: { RoomPicker, KPicker, RoomDeck, ManageFood, Admission },
+  components: { LiveRound, KPicker, RoomDeck, ManageFood, Admission },
   provide() {
     return {
       [Symbol.for("KRequest")]: {
@@ -757,10 +764,8 @@ export default {
       area: "全部",
       ids: null,
       limit: 12,
-      picks: [],
       detail: null,
       code: "",
-      choosing: null,
 
       form: null,
       edit: null,
@@ -779,13 +784,6 @@ export default {
     };
   },
   computed: {
-    showPicker() {
-      return (
-        !this.rooms.length ||
-        (this.choosing ??
-          (this.picks.length > 0 || !this.rooms.some((r) => !r.done)))
-      );
-    },
     today() {
       return new Date().toLocaleDateString("sv-SE");
     },
@@ -855,7 +853,6 @@ export default {
       .catch(() => {});
     if (this.demo) {
       this.route = () => {
-        this.choosing = null;
         this.page = location.hash.slice(1) || "explore";
         this.close();
         this.reset();
@@ -865,12 +862,12 @@ export default {
       window.onhashchange = this.route;
       this.route();
     } else {
-      this.picks = JSON.parse(sessionStorage.jiaPicks || "[]");
       this.refresh();
     }
     this.timer = setInterval(() => {
-      if (this.page === "room" && !this.busy) this.poll();
-    }, 5000);
+      if (this.page === "room" && !this.busy && this.rooms.some((r) => !r.done))
+        this.poll();
+    }, 1250);
   },
   beforeUnmount() {
     clearInterval(this.timer);
@@ -911,7 +908,6 @@ export default {
       else this.$router.push("/jiashi/" + k);
     },
     switchUser(x) {
-      sessionStorage.removeItem("jiaPicks");
       sessionStorage.actor = x;
       history.replaceState(null, "", location.pathname);
       location.reload();
@@ -927,14 +923,6 @@ export default {
         const r = await send({ op: "read" });
         if (v === this.rev) {
           Object.assign(this, r);
-          // Remember the collapsed picker when a live room becomes a result.
-          if (
-            this.page === "room" &&
-            this.choosing === null &&
-            !this.picks.length &&
-            this.rooms.some((room) => !room.done)
-          )
-            this.choosing = false;
           if (r.me.store || r.me.manager) this.page = "manage";
           else if (
             ![
@@ -944,9 +932,6 @@ export default {
           )
             this.page = "explore";
           if (this.page === "stats") await this.report();
-          this.picks = this.picks.filter((i) =>
-            this.shops.some((s) => s.id === i),
-          );
         }
       } catch (e) {
         this.tell(e.message);
@@ -1023,24 +1008,17 @@ export default {
         this.tell("请手动复制房间号 " + code);
       }
     },
-    setPicks(ids) {
-      this.picks = ids;
-      sessionStorage.jiaPicks = JSON.stringify(ids);
-    },
-    toggle(i) {
-      if (this.picks.includes(i))
-        this.picks = this.picks.filter((x) => x !== i);
-      else if (this.picks.length < 8) this.picks.push(i);
-      else this.tell("最多选择 8 家");
-      sessionStorage.jiaPicks = JSON.stringify(this.picks);
-    },
     async poll() {
+      if (this.polling) return;
+      this.polling = true;
       const rev = this.rev;
       try {
         const data = await send({ op: "rooms" });
         if (rev === this.rev && !this.busy) this.rooms = data.rooms;
       } catch (e) {
         this.tell(e.message);
+      } finally {
+        this.polling = false;
       }
     },
     async report() {
@@ -1078,17 +1056,13 @@ export default {
       try {
         const r = await send({ ...b, op });
         this.close();
-        if (["create", "join", "finish"].includes(op)) this.choosing = false;
-        if (op === "create") {
-          this.picks = [];
-          sessionStorage.removeItem("jiaPicks");
-        }
         if (op === "publish" || op === "withdraw") delete this.drafts[b.id];
         if (op === "join") this.code = "";
 
         await this.refresh();
         if (op === "meal" && this.page !== "diary") this.go("diary");
-        if (["start", "finish", "vote"].includes(op)) this.msg = "";
+        if (["start", "finish", "vote", "ballot", "again"].includes(op))
+          this.msg = "";
         else this.tell(op === "create" ? "房间号 " + r.code : "已保存");
       } catch (e) {
         this.tell(e.message);
@@ -1735,6 +1709,15 @@ export default {
 .eat .room-head,
 .eat .room-tools {
   margin-bottom: 18px;
+}
+.eat .room-tools small {
+  flex: 1;
+  min-width: 130px;
+}
+@media (max-width: 620px) {
+  .eat .room-tools small {
+    display: none;
+  }
 }
 .eat .room-head h1 {
   margin: 0;

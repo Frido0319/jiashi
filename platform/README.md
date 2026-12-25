@@ -7,7 +7,7 @@
 先建好 KES Plus 应用并确认其业务库。用有权限的账号连接该库，在空的 jiashi 模式环境下按下列顺序用 ksql 的 -f 选项执行 UTF-8 文件。每次启用 -v ON_ERROR_STOP=1。不要在现有业务库重复建表。
 
 ```text
-01.sql → 02_ten.sql → 03.sql → 05.sql → 06.sql → 08.sql → 11_merchant.sql → 14_admission.sql → 16_room_budget.sql → 18_menu.sql → 19_price_rules.sql → 20_demo_prices.sql
+01.sql → 02_ten.sql → 03.sql → 05.sql → 06.sql → 08.sql → 11_merchant.sql → 14_admission.sql → 16_room_budget.sql → 18_menu.sql → 19_price_rules.sql → 20_demo_prices.sql → 22_live.sql
 ```
 
 旧版 215 店库先停写，使用 sys_dump 备份 jiashi 模式并确认可恢复。已更新至 V1.7.1 的库依次执行 11_merchant.sql、14_admission.sql 和 16_room_budget.sql。v1.8 从 14 开始，v2.0 RC1 和 RC2 仅执行一次 16_room_budget.sql，详见[迁移与验收](ADMISSION.md)。已有历史门店仍在库内，原始 11–215 号点评店默认隐藏。旧库升级前请先结束已有选餐房间。新库不要导入旧版 02.sql 或 10_dp.sql。业务表检查应有 10 家可见、30 个推荐菜位、9 个可见分类。
@@ -67,3 +67,7 @@ JIASHI_DIST=/path/to/your-app/dist python3 platform/serve_kes.py
 暂停写入，备份 jiashi 模式并确认可恢复。按顺序执行 19_price_rules.sql 和 20_demo_prices.sql。前者沿用 16 号的 act 入口，增加投票预算检查和价格来源触发器。后者只为原始十店中未编辑的无价推荐菜写入 19 条演示估价。真实营业环境跳过 20 号。用 21_price_test.sql 在课程十店库复测，测试带回滚。不要重放建库脚本。
 
 回退时在停写状态下还原升级前备份。若升级后已有业务写入，先在独立库恢复备份，只还原未被再次编辑的估价行、旧 act 函数及触发器状态，核对后再切换。体验版回退需同时还原旧代码及数据目录备份。
+
+### 同步选餐升级
+
+先停止业务写入并备份 jiashi，确认可恢复。在已完成 19 号规则升级的正式库执行一次 22_live.sql，21 号仅为回滚测试。同步部署 Food.vue 和 LiveRound.vue，保留 RoomDeck.vue 展示旧房间。新房间的 ballot 从 0 开始，旧房间为 NULL。检查两名学生首轮出现同一家店，一人换店不能提前推进，下一轮全票后刷新仍显示同一结果。回退请使用升级前库和前端备份，保留升级后的新增业务记录另行核对。

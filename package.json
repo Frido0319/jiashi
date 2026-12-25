@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build --mode demo",
     "start": "npm run build && node server.mjs",
-    "test": "node test.mjs && node audit.mjs"
+    "test": "node test.mjs && node audit.mjs && node live-test.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",

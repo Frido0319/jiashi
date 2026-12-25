@@ -20,6 +20,7 @@ export async function connect(directory) {
   await db.exec(sql("18_menu"))
   if (!(await db.query("SELECT to_regprocedure('jiashi.dish_price_source()') AS f")).rows[0].f) await db.exec(sql("19_price_rules"))
   await db.exec(sql("20_demo_prices"))
+  if (!(await db.query("SELECT to_regprocedure('jiashi.live_action(text,jsonb)') AS f")).rows[0].f) await db.exec(sql("22_live"))
   await db.exec('SET search_path=jiashi,pg_catalog')
   await db.exec("insert into jiashi.person values('demo_apply','入驻体验',false) on conflict do nothing")
   return db

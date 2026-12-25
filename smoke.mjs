@@ -26,16 +26,23 @@ async function check(reload) {
     const a='demo_zhang',b='demo_li'
     if(!reload) {
       await call(a,{op:'star',id:1})
-      const {code}=await call(a,{op:'create',ids:[1,2]})
+      const {code}=await call(a,{op:'create'})
       await call(b,{op:'join',code})
       await call(a,{op:'start',code})
-      for(const actor of [a,b])await call(actor,{op:'vote',code,budget:100,choices:{1:3,2:0}})
-      await call(a,{op:'finish',code})
+      const round=async actor=>(await call(actor,{op:'rooms'})).rooms[0]
+      const first=await round(a)
+      await call(a,{op:'ballot',code,id:first.current,turn:first.turn,yes:false})
+      assert.equal((await round(b)).current,first.current)
+      await call(b,{op:'ballot',code,id:first.current,turn:first.turn,yes:true})
+      const next=await round(b)
+      assert.notEqual(next.current,first.current)
+      for(const actor of [a,b])await call(actor,{op:'ballot',code,id:next.current,turn:next.turn,yes:true})
+      assert.equal((await round(b)).outcome[0].id,next.current)
     }
     const data=await call(a,{op:'read'})
     assert.equal(data.shops.find(x=>x.id===1).fav,true)
     assert.equal(data.rooms[0].phase,'done')
-    assert.equal(data.rooms[0].outcome.find(x=>x.id===1).grade,'ok')
+    assert.equal(data.rooms[0].outcome[0].grade,'ok')
     console.log(reload?'Restart PASS':'HTTP vote PASS')
   }finally{child.stdin.end();await done}
 }
