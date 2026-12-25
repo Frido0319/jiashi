@@ -201,7 +201,7 @@ async function save() {
             <div
               v-for="(value, label) in {
                 收藏人数: stats.favorites,
-                选餐喜欢次数: stats.likes,
+                全票选中场次: stats.matches,
               }"
               :key="label"
             >

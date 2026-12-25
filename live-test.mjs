@@ -40,7 +40,11 @@ try{
  await run(h,'again');await run(h,'start')
  const r=await room(h)
  assert(r.turn>old.turn)
+ await db.query("update jiashi.merchant set shop_id=$1 where uid='demo_owner'",[r.current])
+ const matches=async()=> (await run('demo_owner','storeRead',{id:r.current})).matches
+ assert.equal(await matches(),0)
  await Promise.all([cast(h,r,true),cast(g,r,true)])
+ assert.equal(await matches(),1)
  assert.equal((await room(g)).outcome[0].id,r.current)
  assert.equal((await room(h)).phase,'done')
  assert.equal((await run(h,'rooms')).rooms[0].code,code)

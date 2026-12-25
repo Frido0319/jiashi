@@ -21,6 +21,7 @@ export async function connect(directory) {
   if (!(await db.query("SELECT to_regprocedure('jiashi.dish_price_source()') AS f")).rows[0].f) await db.exec(sql("19_price_rules"))
   await db.exec(sql("20_demo_prices"))
   if (!(await db.query("SELECT to_regprocedure('jiashi.live_action(text,jsonb)') AS f")).rows[0].f) await db.exec(sql("22_live"))
+  if (!(await db.query("SELECT 1 FROM pg_proc WHERE oid=to_regprocedure('jiashi.act(text,jsonb)') AND prosrc like '%''matches''%'")).rows.length) await db.exec(sql("23_matches"))
   await db.exec('SET search_path=jiashi,pg_catalog')
   await db.exec("insert into jiashi.person values('demo_apply','入驻体验',false) on conflict do nothing")
   return db
